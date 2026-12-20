@@ -89,3 +89,15 @@ typed and translated into English by Claude.
   sent later. Later conflicts are handled by the dispatcher, not by `ReplayRecorder`: an entry with a mismatch or a
   conflict is moved to a separate JSON Lines file for such entries, and nothing more is done for that replay until
   its state is synchronized.
+
+## R4 and R5: decided in the chat before the drawing (2026-12-20)
+
+Illia's answers, written down by Claude; the drawing for R4 and R5 comes next.
+
+- While a replay plays, in both interfaces: **←** one step back, **→** one step forward, **G** opens a number prompt
+  to jump to step *k*.
+- **T** takes over: the player gets control at the current step (R5). Until then every other key is blocked.
+- *N*, how often a snapshot is kept, is a command-line option, `--snapshot-interval`, 10 by default.
+- A step back at step 0 and a step forward at the last step do nothing. A *k* outside the replay is an explicit
+  error status, and the player is told it cannot be done.
+- In a broken replay (a command fails at step *m*) only the steps up to *m* can be reached.
