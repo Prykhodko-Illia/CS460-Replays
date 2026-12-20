@@ -1,0 +1,216 @@
+digraph Architecture {
+  graph [rankdir=TB, compound=true, fontname="Helvetica", fontsize=22, labelloc=t, newrank=true, nodesep=0.35, ranksep=0.7,
+         label=<<B>Dungeon Game, Assignment 2: structure, dependencies and the event bus</B><BR/><FONT POINT-SIZE="13">Solid arrows: depends on / calls (compile time). Dashed: subscribes to the bus (numbered in subscription order) or loads at run time. Every dependency points towards the Model; the Model depends only on Messages.</FONT>>];
+  node  [shape=plain, fontname="Helvetica", fontsize=11];
+  edge  [fontname="Helvetica", fontsize=10, color="#444444", arrowsize=0.7];
+
+  // ───────────────────────── entry point ─────────────────────────
+  program [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#ECEFF1" COLOR="#546E7A">
+      <TR><TD BGCOLOR="#546E7A"><FONT COLOR="white"><B>Program  ·  StartupOptions</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">parses --ui, seed / --seed, --log, --log-level, --no-analytics, --analytics-file, --dev, --replay<BR ALIGN="LEFT"/>--replay: ReplayFile.Read → app.Play; the window starts on the difficulty screen<BR ALIGN="LEFT"/>creates Log (file / terminal) and GameAnalytics (Amplitude / file / off)<BR ALIGN="LEFT"/>picks IPlatform + IScreens: Window + ConsoleScreens  |  RaylibWindow + GuiScreens<BR ALIGN="LEFT"/>disposes analytics at exit (unsent events: one more try, at most 2 s)<BR ALIGN="LEFT"/></TD></TR>
+    </TABLE>>];
+
+  // ───────────────────────── Controller ─────────────────────────
+  subgraph cluster_controller {
+    label=<<B>Controller</B>  (DungeonGame.Controller)>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#1565C0"; fontsize=16;
+    root [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#1565C0">
+        <TR><TD BGCOLOR="#1565C0"><FONT COLOR="white"><B>GameApplication</B>  : Application, IGameScreens  — composition root</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">creates every object by hand: GameEvents bus, Generator, GameSerializer,<BR ALIGN="LEFT"/>PlayerProfile, services for mods, ModFolder + ClassFactory&lt;Achievement|Quest&gt;,<BR ALIGN="LEFT"/>trackers, GameLogger, ScorecardKeeper, AnalyticsReporter, ReplayRecorder (not when replaying),<BR ALIGN="LEFT"/>NavigationHandler, screens, DeveloperCommandParser (--dev only)<BR ALIGN="LEFT"/>Subscribe(events): every bus subscription, in one place and order (1 – 7)<BR ALIGN="LEFT"/>Play(ReplayFile) → ReplayPlayer: new game with its seed and difficulty, runs every command, compares the state<BR ALIGN="LEFT"/></TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#F5F9FF"><B>services a mod may ask for:</B> GameEvents, PlayerProfile, Log, ScorecardKeeper, GameAnalytics<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    nav [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#1565C0">
+        <TR><TD BGCOLOR="#1E88E5"><FONT COLOR="white"><B>NavigationHandler</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">NewGame(difficulty) · NewGame(seed, difficulty) · Resume · Save · Load · ListSaves<BR ALIGN="LEFT"/>ShowResult (on GameEnded) · Open · Close · Quit<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    keys [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#1565C0">
+        <TR><TD BGCOLOR="#1E88E5"><FONT COLOR="white"><B>KeyBindings</B>  (one per screen)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">key → IAction + hint; Execute times every action<BR ALIGN="LEFT"/>and reports it to IActionObserver = <B>ActionLogger</B><BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    screens [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#1565C0">
+        <TR><TD BGCOLOR="#1E88E5"><FONT COLOR="white"><B>Screens/</B>  (build one screen each: keys + controller + view)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">MenuScreen (N R S L A Q H) · MapScreen (Q E W A F C P S B Space V I J Esc H, T with --dev)<BR ALIGN="LEFT"/>DifficultyScreen (N in the menu: 1 Easy · 2 Normal · 3 Hard)<BR ALIGN="LEFT"/>InventoryScreen · HelpScreen · PromptScreen (save, load, developer) · ResultScreen<BR ALIGN="LEFT"/>AchievementsScreen (A in the menu) · QuestsScreen (J on the map)<BR ALIGN="LEFT"/></TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#F5F9FF"><B>ScreenControllers:</B> GameScreen · Menu · Dialog · TextInput  (IScreenController)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    actions [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#1565C0">
+        <TR><TD BGCOLOR="#1E88E5"><FONT COLOR="white"><B>Actions/</B>  IAction (Command) → ActionResult</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">game: Rotate · Move · Attack · Cast · Pickup · UsePotion · UseScroll · Bomb · Wait<BR ALIGN="LEFT"/>· MakeActive · Drop  → one GameCommand each, session.Execute(command)<BR ALIGN="LEFT"/>DeveloperCommand (--dev): DeveloperCommandParser reads the typed text, one line per command<BR ALIGN="LEFT"/>navigation: NewGame(difficulty) · Resume · Load/SaveGame · Open/CloseLayer · Quit · OpenSave<BR ALIGN="LEFT"/>screen state: MoveCursor · Inspect · Erase<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+  }
+
+  // ───────────────────────── Views ─────────────────────────
+  subgraph cluster_views {
+    label=<<B>Views</B>  (read the Model, never write it)>; style="rounded,filled"; fillcolor="#E8F5E9"; color="#2E7D32"; fontsize=16;
+    views [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2E7D32">
+        <TR><TD BGCOLOR="#2E7D32"><FONT COLOR="white"><B>IScreens</B> → <B>ConsoleScreens</B>  (text views, IView)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">MainMenuView · MapView · InventoryView · HelpView · GameOverView<BR ALIGN="LEFT"/>TextInputView · AchievementsView · QuestsView · DifficultyView · DeveloperPromptView<BR ALIGN="LEFT"/></TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#F4FBF4"><B>words:</B> MessageText (every Message) · RewardText · MapText · KeyHint<BR ALIGN="LEFT"/><B>State/:</B> InventoryCursor · TextInput · MessageSlot · SaveListing<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    gui [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#2E7D32">
+        <TR><TD BGCOLOR="#43A047"><FONT COLOR="white"><B>Gui/</B>  (Raylib-cs)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">GuiScreens : IScreens · GuiMapView (tiles, sprites, side panel,<BR ALIGN="LEFT"/>messages, quest lines) · GuiTextScreen (text views in the window)<BR ALIGN="LEFT"/>GuiText (★ ✓ ✗ → ASCII) · RaylibWindow : IPlatform · Sprites<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+  }
+
+  // ───────────────────────── Listeners (outside the Model) ─────────────────────────
+  subgraph cluster_listeners {
+    label=<<B>Listeners</B>  — depend on the Model, react to its events; per-game state lives in GameSession (saved with it)>; style="rounded,filled"; fillcolor="#F3E5F5"; color="#6A1B9A"; fontsize=16;
+    logging [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Logging/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>Log</B> (levels, HH:mm:ss.fff LEVEL text, never throws)<BR ALIGN="LEFT"/>FileLogTarget · TerminalLogTarget<BR ALIGN="LEFT"/><B>GameLogger</B>: every game event → a line<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    stats [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Statistics/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>ScorecardKeeper</B>: counts into the<BR ALIGN="LEFT"/>game's Scorecard; Stat names<BR ALIGN="LEFT"/>(player statistics for mods)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    quests [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Quests/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>QuestTracker</B>: offers 3 (GameRandom),<BR ALIGN="LEFT"/>ends them, grants rewards (GameHandler.Grant),<BR ALIGN="LEFT"/>fails impossible ones, announces on ActionFinished<BR ALIGN="LEFT"/><B>Quest</B> (abstract) · QuestEvents (active only)<BR ALIGN="LEFT"/>Exterminator · BatHunt · Collector<BR ALIGN="LEFT"/>CarefulSteps · PitMaster · ColdBlood<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    achievements [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Achievements/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>AchievementTracker</B>: unlocks in the profile,<BR ALIGN="LEFT"/>announces on ActionFinished<BR ALIGN="LEFT"/><B>Achievement</B> (abstract)<BR ALIGN="LEFT"/>FirstBlood · GolemBreaker · DoubleTap · Untouchable<BR ALIGN="LEFT"/>LastBreath · Hoarder · Alchemist · Swift<BR ALIGN="LEFT"/>NotAChest · SlimeTime<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    analytics [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Analytics/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>GameAnalytics</B>.Track(type, props)<BR ALIGN="LEFT"/>AmplitudeSender (background queue,<BR ALIGN="LEFT"/>batches of 10, retries) · JsonLinesSender<BR ALIGN="LEFT"/>DeviceId · <B>AnalyticsReporter</B><BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    replays [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#6A1B9A"><FONT COLOR="white"><B>Replays/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>ReplayRecorder</B>: on ActionFinished rewrites<BR ALIGN="LEFT"/>replays/&lt;game id&gt;.json from the game's Recording<BR ALIGN="LEFT"/><B>ReplayFile</B>: seed, difficulty, commands,<BR ALIGN="LEFT"/>final snapshot · Differences(snapshot)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    profile [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#6A1B9A">
+        <TR><TD BGCOLOR="#8E24AA"><FONT COLOR="white"><B>Profile/PlayerProfile</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">unlocked achievements, one per<BR ALIGN="LEFT"/>player; written on every unlock,<BR ALIGN="LEFT"/>never part of a save<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+  }
+
+  // ───────────────────────── Model ─────────────────────────
+  subgraph cluster_model {
+    label=<<B>Model</B>  (DungeonGame.Game) — the game rules, in one place; knows no screen, listener or file but its saves>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#EF6C00"; fontsize=16;
+    session [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#EF6C00">
+        <TR><TD BGCOLOR="#EF6C00"><FONT COLOR="white"><B>GameSession</B>  — one game (Memento originator)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">Id · Seed · Random (GameRandom, SplitMix64) · Map · Player · Inventory<BR ALIGN="LEFT"/>Turns (TurnManager) · State (GameState) · Combat · Messages (MessageLog)<BR ALIGN="LEFT"/>Events (the application's GameEvents) · Handler (GameHandler) · Developer (DeveloperHandler)<BR ALIGN="LEFT"/>Difficulty · Recording (GameRecording) · IsDeveloperGame<BR ALIGN="LEFT"/><B>Execute(GameCommand)</B>: records it, marks a developer game, runs it<BR ALIGN="LEFT"/></TD></TR>
+        <TR><TD ALIGN="LEFT" BGCOLOR="#FFF3E0"><B>plain data for the listeners, saved with the game:</B><BR ALIGN="LEFT"/>Achievements (Progress) · Quests (QuestBook) · Scorecard<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    handler [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#EF6C00">
+        <TR><TD BGCOLOR="#FB8C00"><FONT COLOR="white"><B>GameHandler</B>  — every player action</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">Rotate · StepForward · Attack · CastBolt · ReadScroll · PickUp<BR ALIGN="LEFT"/>DrinkPotion · UseBomb · Wait · MakeActive · Drop<BR ALIGN="LEFT"/>→ log message → Turns.AfterAction() → ActionFinished<BR ALIGN="LEFT"/>Grant(Reward): Item · MaxHealth · ActionPoints (not an action)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    commands [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#EF6C00">
+        <TR><TD BGCOLOR="#FB8C00"><FONT COLOR="white"><B>Commands/  ·  Difficulty</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><B>GameCommand</B> (a player action as data, saved and replayed): Rotate · Step<BR ALIGN="LEFT"/>Attack · CastBolt · ReadScroll · PickUp · DrinkPotion · UseBomb · Wait<BR ALIGN="LEFT"/>MakeActive · Drop (ItemPosition: items have no ids)  → GameHandler<BR ALIGN="LEFT"/><B>DeveloperCommand</B>: Spawn · Give · Heal · Reveal · Teleport<BR ALIGN="LEFT"/>→ DeveloperHandler (no AP, the turn goes on)<BR ALIGN="LEFT"/><B>Difficulty</B> Easy · Normal · Hard: enemy health and attack,<BR ALIGN="LEFT"/>potions per room, the player's AP<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    rules [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#EF6C00">
+        <TR><TD BGCOLOR="#FB8C00"><FONT COLOR="white"><B>Rules</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">TurnManager (player AP from Difficulty, enemies 2 AP, next-turn bonus) → EnemyTurn<BR ALIGN="LEFT"/>GameState (victory / defeat, once) · Combat (all enemy damage)<BR ALIGN="LEFT"/>Behaviors/: IEnemyBehavior — Walk · Archer · Slime · Mimic (Strategy)<BR ALIGN="LEFT"/>Objects/: MapObject → Entity → Player, Enemy(Id, EnemyType); Item →<BR ALIGN="LEFT"/>Weapon · Shield · Potion · Scroll → FrostScroll · Bomb<BR ALIGN="LEFT"/>Map (objects, enemy ids) · Inventory (5 columns, PositionOf / ItemAt) · Items (catalogue)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    bus [label=<
+      <TABLE BORDER="2" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" BGCOLOR="#FFFDE7" COLOR="#E65100">
+        <TR><TD BGCOLOR="#E65100"><FONT COLOR="white"><B>GameEvents</B>  — Observer: one bus for the application</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">Subscribe&lt;T&gt; · Publish (synchronous, in subscription order)<BR ALIGN="LEFT"/><B>GameEvent</B> records: GameCreated · GameRestored · PlayerStepped · ItemsCollected<BR ALIGN="LEFT"/>PotionUsed · ScrollUsed · FreezeApplied · BombUsed · ItemActivated · ItemDropped<BR ALIGN="LEFT"/>PlayerWaited · RewardGranted · EnemyDamaged · EnemyDefeated · MimicExposed<BR ALIGN="LEFT"/>SlimeDivided · PlayerDamaged · TurnEnded · TurnStarted · GameEnded · ActionFinished<BR ALIGN="LEFT"/>DeveloperCommandUsed<BR ALIGN="LEFT"/>(listeners add: QuestsOffered · QuestEnded · AchievementEarned)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+    creation [label=<
+      <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white" COLOR="#EF6C00">
+        <TR><TD BGCOLOR="#FB8C00"><FONT COLOR="white"><B>Generator  ·  Saves/</B></FONT></TD></TR>
+        <TR><TD ALIGN="LEFT">Generator: CreateSession(seed, difficulty) → GameCreated; Assemble<BR ALIGN="LEFT"/>GameSerializer: Capture / Restore (Memento) → GameRestored<BR ALIGN="LEFT"/>GameSnapshot v2 (v1 saves still load): objects, inventory,<BR ALIGN="LEFT"/>log, random state, ids, AP bonus, progress, quests, scorecard,<BR ALIGN="LEFT"/>commands, developer mark, difficulty (none: Normal)<BR ALIGN="LEFT"/></TD></TR>
+      </TABLE>>];
+  }
+
+  messages [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FCE4EC" COLOR="#AD1457">
+      <TR><TD BGCOLOR="#AD1457"><FONT COLOR="white"><B>Messages</B>  (no dependencies)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">Message records: GameMessages (EnemyHit, QuestCompleted, ItemReceived…)<BR ALIGN="LEFT"/>ScreenMessages (UnknownKey, SaveFailed, LoadFailed…) · MessageLog<BR ALIGN="LEFT"/>the Model stores records; views choose the words<BR ALIGN="LEFT"/></TD></TR>
+    </TABLE>>];
+
+  core [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#ECEFF1" COLOR="#37474F">
+      <TR><TD BGCOLOR="#37474F"><FONT COLOR="white"><B>Core</B>  (no dependencies)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">Application (loop, LayerStack) · ILayer · ScreenLayer(IScreenController, IView)<BR ALIGN="LEFT"/>IPlatform → Window (console) · KeyEvent / EventDispatcher · ITextScreen<BR ALIGN="LEFT"/>ClassFactory&lt;T&gt; (constructor injection from services) · ModFolder (mods/*.dll)<BR ALIGN="LEFT"/></TD></TR>
+    </TABLE>>];
+
+  mods [label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E0F2F1" COLOR="#00695C">
+      <TR><TD BGCOLOR="#00695C"><FONT COLOR="white"><B>Dungeon.Mods</B>  (separate project)</FONT></TD></TR>
+      <TR><TD ALIGN="LEFT">Bookworm : Achievement (ScorecardKeeper, Log)<BR ALIGN="LEFT"/>Marathon : Quest (ScorecardKeeper, Log)<BR ALIGN="LEFT"/>build → copied to &lt;game&gt;/mods/<BR ALIGN="LEFT"/></TD></TR>
+    </TABLE>>];
+
+  // external
+  node [shape=note, style=filled, fillcolor="white", color="#9E9E9E", fontsize=10];
+  f_saves   [label="saves/<name>.json"];
+  f_profile [label="profile.json"];
+  f_log     [label="dungeon.log\n(or the terminal)"];
+  f_amp     [label="Amplitude HTTP API\nor --analytics-file", shape=cylinder];
+  f_device  [label="device-id.txt"];
+  f_mods    [label="mods/*.dll"];
+  f_replays [label="replays/<game id>.json"];
+  starter   [label="DungeonMapStarter\n(MapGenerator)", shape=component, fillcolor="#FAFAFA"];
+
+  // ───────────── compile-time dependencies ─────────────
+  program -> root [label=" creates"];
+  program -> core;
+  root -> nav; root -> screens; root -> keys [style=invis];
+  screens -> keys; screens -> actions; actions -> nav [label=" navigation"];
+  actions -> session [label=" Execute(GameCommand)", color="#1565C0", penwidth=1.6];
+  session -> commands; commands -> handler [label=" one call each"];
+  nav -> creation [label=" new / save / load"];
+  screens -> views [label=" asks IScreens for the view"];
+  gui -> views [label=" reuses text views"];
+  views -> session [label=" reads", color="#2E7D32", penwidth=1.6];
+  views -> messages [label=" formats"];
+  root -> quests [lhead=cluster_listeners, label=" creates every listener,\n subscribes them (1 – 6)", penwidth=1.4];
+  root -> replays [label=" Play: ReplayFile", color="#1565C0"];
+  root -> core [label=" Application, ClassFactory, ModFolder"];
+  screens -> core [style=dashed, arrowhead=none, color="#B0BEC5"];
+  quests -> handler [label=" Grant(reward)", color="#6A1B9A"];
+  achievements -> profile [label=" Unlock"];
+  session -> messages; handler -> messages [style=invis];
+  session -> handler [dir=none, style=dotted];
+  handler -> rules; creation -> session; creation -> starter;
+
+  // ───────────── the bus ─────────────
+  handler -> bus [label=" publishes", color="#E65100", penwidth=1.6];
+  rules -> bus [label=" publishes", color="#E65100", penwidth=1.6];
+  creation -> bus [label=" GameCreated /\n GameRestored", color="#E65100", penwidth=1.6];
+  bus -> logging      [style=dashed, color="#E65100", label=" 1"];
+  bus -> stats        [style=dashed, color="#E65100", label=" 2"];
+  bus -> quests       [style=dashed, color="#E65100", label=" 3"];
+  bus -> achievements [style=dashed, color="#E65100", label=" 4"];
+  bus -> analytics    [style=dashed, color="#E65100", label=" 5"];
+  bus -> replays      [style=dashed, color="#E65100", label=" 6"];
+  bus -> nav          [style=dashed, color="#E65100", label=" 7 GameEnded → ShowResult"];
+  keys -> logging [label=" every action (ActionLogger)", color="#6A1B9A"];
+
+  // ───────────── files, network, mods ─────────────
+  creation -> f_saves [style=dashed];
+  profile -> f_profile [style=dashed];
+  logging -> f_log [style=dashed];
+  analytics -> f_amp [style=dashed];
+  analytics -> f_device [style=dashed];
+  replays -> f_replays [style=dashed];
+  mods -> root [label=" references DungeonGame\n (the game never references it)", color="#00695C"];
+  core -> f_mods [style=dashed, label=" loads at start-up"];
+  mods -> f_mods [style=dashed, label=" build copies"];
+
+  { rank=same; program; mods; }
+  { rank=same; logging; stats; quests; achievements; analytics; replays; profile; }
+  { rank=same; messages; core; }
+}

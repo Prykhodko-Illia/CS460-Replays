@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A mod for the dungeon game: achievements and quests the game finds at start-up in its mods/ folder.
+    The game does not reference this project; this project references the game (for Achievement, Quest and the
+    services). Building it (e.g. `dotnet build` of the solution) copies Dungeon.Mods.dll into the game's output,
+    <game output>/mods/. Only this DLL is copied: the game's own assemblies are already loaded by the game.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../DungeonGame/DungeonGame.csproj" Private="false" />
+  </ItemGroup>
+
+  <!-- After every build: Dungeon.Mods.dll to the mods/ folder next to the game's DLL, wherever that is built. -->
+  <Target Name="CopyToGameMods" AfterTargets="Build">
+    <MSBuild Projects="../DungeonGame/DungeonGame.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="GamePath" />
+    </MSBuild>
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$([System.IO.Path]::GetDirectoryName($(GamePath)))/mods" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Dungeon.Mods -> $([System.IO.Path]::GetDirectoryName($(GamePath)))/mods" />
+  </Target>
+</Project>

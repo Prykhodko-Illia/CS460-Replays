@@ -1,0 +1,160 @@
+using DungeonGame.Achievements;
+using DungeonGame.Analytics;
+using DungeonGame.Controller.Screens;
+using DungeonGame.Core;
+using DungeonGame.Game;
+using DungeonGame.Game.Events;
+using DungeonGame.Game.Saves;
+using DungeonGame.Logging;
+using DungeonGame.Messages;
+using DungeonGame.Profile;
+using DungeonGame.Quests;
+using DungeonGame.Replays;
+using DungeonGame.Statistics;
+using DungeonGame.Views;
+
+namespace DungeonGame.Controller;
+
+/// <summary>
+/// The dungeon game and its composition root: every object the application needs is created and connected
+/// here, by hand, the same way for both interfaces (<see cref="IScreens"/> is the only difference): the
+/// Model's services, the navigation, the screens, and every subscription to the game's events
+/// (<see cref="Subscribe"/>). Each screen is built by its own class in <c>Controller/Screens</c>; where the
+/// application goes is <see cref="Navigation"/>'s job. Stack: <c>menu → map → inventory</c>, or <c>menu → game over</c> once the
+/// game has ended; help can go over any of them, a save or load prompt over the menu or the map.
+/// </summary>
+public sealed class GameApplication : Application, IGameScreens
+{
+    private const int MenuMessageLines = 3;
+    private const string SavesDirectory = "saves";
+    private const string ProfileFile = "profile.json";
+    private const string ModsDirectory = "mods";
+    private const string ReplaysDirectory = "replays";
+
+    private readonly MapScreen map;
+    private readonly InventoryScreen inventory;
+    private readonly ResultScreen result;
+    private readonly AchievementTracker achievements;
+    private readonly QuestTracker quests;
+    private readonly GameLogger gameLog;
+    private readonly ScorecardKeeper scorecards = new();
+    private readonly AnalyticsReporter analyticsReporter;
+    private readonly ReplayRecorder? replays;
+    private readonly Log log;
+
+    /// <param name="platform">Runs the main loop: the console or a window.</param>
+    /// <param name="views">The views of the same interface.</param>
+    /// <param name="seed">Seed of the first new game; later new games get a random one.</param>
+    /// <param name="log">The application's log, made from the start-up options.</param>
+    /// <param name="analytics">Where usage events go, made from the start-up options.</param>
+    /// <param name="replaying">
+    /// The application plays back a replay (<see cref="Play"/>): the profile is kept in memory only and no
+    /// replay is recorded, so watching a recording unlocks nothing for real and leaves <c>replays/</c> as it is.
+    /// </param>
+    /// <param name="developer">Developer mode (<c>--dev</c>): T on the map opens the developer prompt.</param>
+    public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, bool replaying = false, bool developer = false) : base(platform)
+    {
+        ArgumentNullException.ThrowIfNull(views);
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(analytics);
+        var menuMessages = new MessageLog(MenuMessageLines);
+
+        // Model services: one event bus for the application; every game, new or loaded, publishes on it.
+        var events = new GameEvents();
+        var generator = new Generator(events);
+        var saves = new GameSerializer(SavesDirectory, generator, events);
+
+        // The player's profile and the achievements: one profile for every game; each achievement class
+        // found in the game or in a mod is created, with constructor services from the published list.
+        // A class that cannot be created is a warning in the log, and skipped.
+        this.log = log;
+        var profile = replaying ? PlayerProfile.InMemory() : PlayerProfile.Load(ProfileFile);
+        if (profile.Problem is { } problem)
+            log.Warning($"profile: {problem}");
+        var services = new Dictionary<Type, object>
+        {
+            [typeof(GameEvents)] = events,
+            [typeof(PlayerProfile)] = profile,
+            [typeof(Log)] = log,
+            [typeof(ScorecardKeeper)] = scorecards,
+            [typeof(GameAnalytics)] = analytics,
+        };
+        Action<string> skipped = reason => log.Warning($"skipped: {reason}");
+
+        // Mods: every DLL in mods/ next to the game; the game never references them.
+        var mods = ModFolder.Load(Path.Combine(AppContext.BaseDirectory, ModsDirectory), reason => log.Warning($"mod skipped: {reason}"));
+        foreach (var mod in mods)
+            log.Info($"mod loaded: {mod.GetName().Name} ({Path.GetFileName(mod.Location)})");
+        IReadOnlyList<System.Reflection.Assembly> assemblies = [typeof(GameApplication).Assembly, .. mods];
+
+        var found = new ClassFactory<Achievement>(services, a => a.Name).CreateAll(assemblies, skipped);
+        achievements = new AchievementTracker(profile, found);
+
+        // The quests: every quest class found, created the same way; each game offers some of them.
+        var questPool = new ClassFactory<Quest>(services, q => q.Name).CreateAll(assemblies, skipped);
+        quests = new QuestTracker(questPool);
+        log.Info($"{found.Count} achievements, {questPool.Count} quests");
+
+        // The log of the games: every game event, from whichever game is being played.
+        gameLog = new GameLogger(log);
+        analyticsReporter = new AnalyticsReporter(analytics);
+
+        // Every game is recorded to replays/, unless this run plays one back.
+        replays = replaying ? null : new ReplayRecorder(ReplaysDirectory, log);
+
+        // Controller: where the application goes.
+        Navigation = new NavigationHandler(this, this, generator, saves, menuMessages, seed);
+
+        // Screens: each built by its own class; help and the prompts are shared by several screens.
+        // Every screen's keys report the actions they run to the log.
+        var actions = new ActionLogger(log);
+        var help = new HelpScreen(views, Navigation, actions);
+        var prompts = new PromptScreen(views, Navigation, actions);
+        if (developer)
+            log.Info("developer mode: T on the map opens the developer prompt");
+        map = new MapScreen(views, Navigation, help, actions, prompts, new QuestsScreen(views, Navigation, help, actions, quests),
+            developer ? new DeveloperCommandParser() : null);
+        inventory = new InventoryScreen(views, Navigation, help, actions);
+        result = new ResultScreen(views, Navigation, help, actions);
+        var achievementsScreen = new AchievementsScreen(views, Navigation, help, actions, achievements);
+        NewGame = new DifficultyScreen(views, Navigation, help, actions).Create();
+        Menu = new MenuScreen(views, Navigation, help, actions, prompts, achievementsScreen, NewGame).Create(menuMessages);
+
+        Subscribe(events);
+        PushLayer(Menu);
+    }
+
+    public NavigationHandler Navigation { get; }
+
+    public ILayer Menu { get; }
+
+    /// <summary>The difficulty screen of a new game; the window opens it at start-up.</summary>
+    public ILayer NewGame { get; }
+
+    /// <summary>The map of a new or loaded game, with its inventory behind I.</summary>
+    public ILayer Game(GameSession session) => map.Create(session, inventory.Create(session));
+
+    public ILayer Result(GameSession session) => result.Create(session);
+
+    /// <summary><c>--replay</c>: plays <paramref name="replay"/> back on a new game with its seed.</summary>
+    public void Play(ReplayFile replay) => new ReplayPlayer(Navigation, log).Play(replay);
+
+    /// <summary>
+    /// Everything that listens to the game, in one place, in the order it hears an event. The log first, so it
+    /// writes an event before anyone reacts to it; then the scorecard, so everyone after it reads it up to date.
+    /// Quests and achievements announce on ActionFinished, after the action, so their messages also reach the
+    /// result screen opened on GameEnded; quests first, so an achievement sees a quest's reward. Analytics
+    /// only reports, so its place does not matter. The replay recorder writes after them all, so the state it
+    /// records already holds quest rewards.
+    /// </summary>
+    private void Subscribe(GameEvents events)
+    {
+        gameLog.Subscribe(events);
+        scorecards.Subscribe(events);
+        quests.Subscribe(events);
+        achievements.Subscribe(events);
+        analyticsReporter.Subscribe(events);
+        replays?.Subscribe(events);
+        events.Subscribe<GameEnded>(_ => Navigation.ShowResult());
+    }
+}

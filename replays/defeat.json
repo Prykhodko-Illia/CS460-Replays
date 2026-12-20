@@ -1,0 +1,375 @@
+{
+  "version": 1,
+  "gameId": "a2cd3d90",
+  "seed": 42,
+  "commands": [
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "RotateCommand",
+      "rotation": "Left"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "StepCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    },
+    {
+      "kind": "AttackCommand"
+    }
+  ],
+  "final": {
+    "version": 2,
+    "seed": 42,
+    "turnNumber": 12,
+    "actionPoints": 0,
+    "mapObjects": [
+      {
+        "kind": "potion",
+        "name": "Healing potion",
+        "healAmount": 20,
+        "position": {
+          "x": 6,
+          "y": 2
+        }
+      },
+      {
+        "kind": "weapon",
+        "name": "Iron sword",
+        "attack": 15,
+        "position": {
+          "x": 5,
+          "y": 8
+        }
+      },
+      {
+        "kind": "scroll",
+        "name": "Fire scroll",
+        "damage": 20,
+        "freezes": false,
+        "position": {
+          "x": 7,
+          "y": 3
+        }
+      },
+      {
+        "kind": "potion",
+        "name": "Healing potion",
+        "healAmount": 20,
+        "position": {
+          "x": 20,
+          "y": 9
+        }
+      },
+      {
+        "kind": "scroll",
+        "name": "Frost scroll",
+        "damage": 10,
+        "freezes": true,
+        "position": {
+          "x": 0,
+          "y": 2
+        }
+      },
+      {
+        "kind": "bomb",
+        "name": "Bomb",
+        "damage": 15,
+        "position": {
+          "x": 20,
+          "y": 3
+        }
+      },
+      {
+        "kind": "shield",
+        "name": "Wooden shield",
+        "reduction": 3,
+        "position": {
+          "x": 2,
+          "y": 4
+        }
+      },
+      {
+        "kind": "scroll",
+        "name": "Frost scroll",
+        "damage": 10,
+        "freezes": true,
+        "position": {
+          "x": 1,
+          "y": 3
+        }
+      },
+      {
+        "kind": "enemy",
+        "type": "Skeleton archer",
+        "health": 5,
+        "facing": "Right",
+        "hidden": false,
+        "frozen": false,
+        "id": 5,
+        "position": {
+          "x": 4,
+          "y": 5
+        }
+      },
+      {
+        "kind": "enemy",
+        "type": "Mimic",
+        "health": 25,
+        "facing": "Right",
+        "hidden": true,
+        "frozen": false,
+        "id": 7,
+        "position": {
+          "x": 19,
+          "y": 10
+        }
+      },
+      {
+        "kind": "player",
+        "health": 0,
+        "facing": "Up",
+        "maxHealth": 120,
+        "position": {
+          "x": 4,
+          "y": 6
+        }
+      }
+    ],
+    "inventory": {
+      "weapons": [
+        {
+          "name": "Basic sword",
+          "attack": 10,
+          "position": {
+            "x": 3,
+            "y": 4
+          }
+        }
+      ],
+      "activeWeapon": 0,
+      "potions": [],
+      "activePotion": null,
+      "scrolls": [],
+      "activeScroll": null,
+      "shields": [],
+      "activeShield": null,
+      "bombs": [],
+      "activeBomb": null
+    },
+    "log": [
+      {
+        "kind": "EnemyActed",
+        "name": "Skeleton archer",
+        "steps": [
+          {
+            "kind": "Hit",
+            "damage": 4
+          },
+          {
+            "kind": "Hit",
+            "damage": 4
+          }
+        ],
+        "playerHealth": 0,
+        "playerMaxHealth": 120
+      },
+      {
+        "kind": "EnemyHit",
+        "with": "Sword",
+        "scrollName": null,
+        "target": "Skeleton archer",
+        "damage": 5,
+        "health": 5,
+        "maxHealth": 15,
+        "defeated": false
+      },
+      {
+        "kind": "EnemyHit",
+        "with": "Sword",
+        "scrollName": null,
+        "target": "Skeleton archer",
+        "damage": 5,
+        "health": 10,
+        "maxHealth": 15,
+        "defeated": false
+      },
+      {
+        "kind": "EnemyActed",
+        "name": "Skeleton archer",
+        "steps": [
+          {
+            "kind": "Hit",
+            "damage": 4
+          },
+          {
+            "kind": "Hit",
+            "damage": 4
+          }
+        ],
+        "playerHealth": 6,
+        "playerMaxHealth": 120
+      },
+      {
+        "kind": "NoTarget",
+        "with": "Sword"
+      }
+    ],
+    "randomState": 15755400384260043881,
+    "lastEnemyId": 9,
+    "achievements": {
+      "counters": {
+        "Double Tap/defeated": 1,
+        "Double Tap/turn": 11,
+        "Untouchable/health lost": 1
+      },
+      "ids": {
+        "Golem Breaker/hit physically": [
+          3
+        ]
+      }
+    },
+    "bonusActionPoints": 0,
+    "nextTurnBonusActionPoints": 0,
+    "quests": {
+      "offered": [
+        {
+          "name": "Marathon",
+          "status": "Active"
+        },
+        {
+          "name": "Cold Blood",
+          "status": "Active"
+        },
+        {
+          "name": "Bat Hunt",
+          "status": "Completed"
+        }
+      ],
+      "counters": {
+        "Bat Hunt/defeated": 1
+      },
+      "ids": {}
+    },
+    "gameId": "a2cd3d90",
+    "scorecard": {
+      "damage dealt": 140,
+      "damage taken": 102,
+      "defeated: Bat": 1,
+      "defeated: Goblin": 1,
+      "defeated: Golem": 1,
+      "defeated: Slime": 1,
+      "defeated: Small slime": 2,
+      "defeated: Wisp": 1,
+      "enemies defeated": 7,
+      "quests completed": 1,
+      "steps": 7
+    },
+    "developerGame": false,
+    "difficulty": "Normal"
+  },
+  "difficulty": "Normal"
+}

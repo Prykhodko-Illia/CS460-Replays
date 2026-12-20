@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="DungeonMapStarter/DungeonMapStarter.csproj" />
+  <Project Path="DungeonMapDemo/DungeonMapDemo.csproj" />
+  <Project Path="DungeonGame/DungeonGame.csproj" />
+  <Project Path="Dungeon.Mods/Dungeon.Mods.csproj" />
+</Solution>

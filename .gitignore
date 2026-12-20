@@ -1,0 +1,22 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+
+# Saved games: one file per save (saves/<name>.json)
+saves/
+
+# The player profile: unlocked achievements (profile.json next to saves/)
+profile.json
+*.log
+# The analytics device id: random, one per computer
+device-id.txt
+
+# Replays: every game is recorded (replays/<game id>.json); only the submitted ones are kept in git
+replays/*
+!replays/victory.json
+!replays/defeat.json
+!replays/quest.json
