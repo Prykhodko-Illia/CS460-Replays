@@ -8,6 +8,8 @@ namespace ReplayServer.Infrastructure;
 public sealed class InMemoryReplayRepository : IReplayRepository
 {
     private readonly ConcurrentDictionary<string, Replay> replays = new();
+    private readonly ConcurrentDictionary<string, long> added = new(); // the order replays were added in
+    private long count;
 
     public Task<string> NextIdAsync(CancellationToken token)
     {
@@ -25,6 +27,7 @@ public sealed class InMemoryReplayRepository : IReplayRepository
     {
         if (!replays.TryAdd(replay.Id, replay))
             throw new InvalidOperationException($"Replay {replay.Id} already exists.");
+        added[replay.Id] = Interlocked.Increment(ref count);
         return Task.CompletedTask;
     }
 
@@ -33,4 +36,10 @@ public sealed class InMemoryReplayRepository : IReplayRepository
         replays[replay.Id] = replay;
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<Replay>> GetForksAsync(string id, CancellationToken token) =>
+        Task.FromResult<IReadOnlyList<Replay>>(replays.Values
+            .Where(replay => replay.Metadata.ParentId == id)
+            .OrderBy(replay => added.GetValueOrDefault(replay.Id))
+            .ToList());
 }

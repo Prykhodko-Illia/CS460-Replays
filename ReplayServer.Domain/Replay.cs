@@ -58,10 +58,16 @@ public sealed class Replay
     }
 
     /// <returns>Why a replay cannot be created with <paramref name="metadata"/>, or <c>null</c>.</returns>
-    public static ReplayError? Validate(ReplayMetadata? metadata) =>
-        metadata is null || string.IsNullOrWhiteSpace(metadata.Difficulty) || string.IsNullOrWhiteSpace(metadata.GameId)
-            ? ReplayError.Invalid("A replay needs a seed, a difficulty and a game id.")
-            : null;
+    public static ReplayError? Validate(ReplayMetadata? metadata)
+    {
+        if (metadata is null || string.IsNullOrWhiteSpace(metadata.Difficulty) || string.IsNullOrWhiteSpace(metadata.GameId))
+            return ReplayError.Invalid("A replay needs a seed, a difficulty and a game id.");
+        if (string.IsNullOrWhiteSpace(metadata.ParentId) != metadata.ForkAt is null)
+            return ReplayError.Invalid("A fork needs both parentId and forkAt; a replay that is not a fork has neither.");
+        if (metadata.ForkAt < 0)
+            return ReplayError.Invalid($"forkAt is {metadata.ForkAt}; steps start at 0.");
+        return null;
+    }
 
     public AppendResult Append(int fromSeq, IReadOnlyList<ReplayCommand>? batch)
     {

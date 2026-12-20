@@ -13,3 +13,9 @@ public sealed record ReplayView(
     public static ReplayView Of(Replay replay) =>
         new(replay.Id, replay.Metadata, replay.Commands.ToList(), replay.LastSeq, replay.Completion);
 }
+
+/// <summary>One fork of a replay, as the list of forks shows it.</summary>
+public sealed record ForkView(string Id, int ForkAt, int LastSeq, bool Completed)
+{
+    public static ForkView Of(Replay fork) => new(fork.Id, fork.Metadata.ForkAt ?? 0, fork.LastSeq, fork.Completion is not null);
+}

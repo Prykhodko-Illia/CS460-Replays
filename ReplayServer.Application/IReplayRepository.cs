@@ -13,4 +13,7 @@ public interface IReplayRepository
     Task AddAsync(Replay replay, CancellationToken token);
 
     Task UpdateAsync(Replay replay, CancellationToken token);
+
+    /// <summary>The replays whose parent is <paramref name="id"/>, oldest first.</summary>
+    Task<IReadOnlyList<Replay>> GetForksAsync(string id, CancellationToken token);
 }

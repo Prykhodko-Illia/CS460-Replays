@@ -30,7 +30,8 @@ ReplayEndpoints.Map(app,
     new CreateReplay(replays),
     new AppendCommands(replays, locks),
     new CompleteReplay(replays, locks),
-    new GetReplay(replays, locks));
+    new GetReplay(replays, locks),
+    new ListForks(replays));
 
 app.Run();
 

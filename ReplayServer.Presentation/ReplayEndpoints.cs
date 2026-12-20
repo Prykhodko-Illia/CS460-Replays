@@ -19,7 +19,7 @@ public sealed record CompletedResponse(int FinalSeq);
 /// </summary>
 public static class ReplayEndpoints
 {
-    public static void Map(WebApplication app, CreateReplay create, AppendCommands append, CompleteReplay complete, GetReplay get)
+    public static void Map(WebApplication app, CreateReplay create, AppendCommands append, CompleteReplay complete, GetReplay get, ListForks forks)
     {
         app.MapPost("/replays", async (ReplayMetadata? metadata, CancellationToken token) =>
         {
@@ -44,7 +44,16 @@ public static class ReplayEndpoints
             var result = await get.HandleAsync(id, token);
             return result is { Ok: true, Value: { } replay } ? Results.Ok(replay) : Refused(result.Error!);
         });
+
+        MapForks(app, forks);
     }
+
+    private static void MapForks(WebApplication app, ListForks forks) =>
+        app.MapGet("/replays/{id}/forks", async (string id, CancellationToken token) =>
+        {
+            var result = await forks.HandleAsync(id, token);
+            return result is { Ok: true, Value: { } list } ? Results.Ok(list) : Refused(result.Error!);
+        });
 
     public static IResult Refused(ReplayError error) => Results.Json(error, statusCode: StatusOf(error.Code));
 

@@ -46,6 +46,18 @@ public sealed class CompleteReplay(IReplayRepository replays, ReplayLocks locks)
         }, token);
 }
 
+/// <summary><c>GET /replays/{id}/forks</c>: the replays taken over from this one; unknown id: not found.</summary>
+public sealed class ListForks(IReplayRepository replays)
+{
+    public async Task<Result<IReadOnlyList<ForkView>>> HandleAsync(string id, CancellationToken token)
+    {
+        if (await replays.FindAsync(id, token) is null)
+            return Result<IReadOnlyList<ForkView>>.Failure(ReplayError.NotFound(id));
+        var forks = await replays.GetForksAsync(id, token);
+        return Result<IReadOnlyList<ForkView>>.Success(forks.Select(ForkView.Of).ToList());
+    }
+}
+
 /// <summary><c>GET /replays/{id}</c>: the whole replay.</summary>
 public sealed class GetReplay(IReplayRepository replays, ReplayLocks locks)
 {
