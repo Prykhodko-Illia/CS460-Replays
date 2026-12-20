@@ -1,7 +1,11 @@
 namespace DungeonGame.Game.Replays;
 
-/// <summary>What a replay is created with.</summary>
-public sealed record ReplayMetadata(int Seed, string Difficulty, string GameId);
+/// <summary>
+/// What a replay is created with. A fork (R5) also has the replay it was taken over from,
+/// <paramref name="ParentId"/>, and the step it was taken over at, <paramref name="ForkAt"/>; both are <c>null</c>
+/// for a replay that is not a fork.
+/// </summary>
+public sealed record ReplayMetadata(int Seed, string Difficulty, string GameId, string? ParentId = null, int? ForkAt = null);
 
 /// <summary>
 /// One recorded command: its number in the replay (from 1), its type, the command as JSON, and the SHA-256 of

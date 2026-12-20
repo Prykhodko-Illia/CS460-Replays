@@ -5,8 +5,11 @@ using System.Text.Json.Nodes;
 
 namespace ReplayServer.Domain;
 
-/// <summary>What a replay is created with.</summary>
-public sealed record ReplayMetadata(int Seed, string Difficulty, string GameId);
+/// <summary>
+/// What a replay is created with. A fork also has the replay it was taken over from, <paramref name="ParentId"/>,
+/// and the step, <paramref name="ForkAt"/>; both are <c>null</c> for a replay that is not a fork.
+/// </summary>
+public sealed record ReplayMetadata(int Seed, string Difficulty, string GameId, string? ParentId = null, int? ForkAt = null);
 
 /// <summary>
 /// One command: its number (from 1), its type and the command as JSON, which the server never reads, and the
