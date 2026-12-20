@@ -22,10 +22,18 @@ public sealed record CommandBatch(int FromSeq, IReadOnlyList<ReplayCommand> Comm
 /// </summary>
 public sealed record ReplayCompletion(int FinalSeq, string FinalStateJson, string FinalStateHash);
 
-/// <summary>A whole replay. <paramref name="Completion"/> is <c>null</c> while the replay is not finished.</summary>
+/// <summary>The state after the first <paramref name="Step"/> commands, as JSON, kept in a replay file (version 2).</summary>
+public sealed record ReplaySnapshot(int Step, string StateJson);
+
+/// <summary>
+/// A whole replay. <paramref name="Completion"/> is <c>null</c> while the replay is not finished.
+/// <paramref name="Snapshots"/> are the states a replay file keeps (version 2), ready restore points for watching it;
+/// none for other replays.
+/// </summary>
 public sealed record ReplayDocument(
     ReplayId Id,
     ReplayMetadata Metadata,
     IReadOnlyList<ReplayCommand> Commands,
     int LastSeq,
-    ReplayCompletion? Completion);
+    ReplayCompletion? Completion,
+    IReadOnlyList<ReplaySnapshot>? Snapshots = null);

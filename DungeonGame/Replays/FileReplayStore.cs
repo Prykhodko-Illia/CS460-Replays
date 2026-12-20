@@ -77,7 +77,7 @@ public sealed class FileReplayStore(string directory) : IReplayStore
                 var commands = draft.Commands.Select(ReplayCommands.ToGame).ToList(); // InvalidDataException: refused
                 var final = ReplayCommands.FinalState(completion);
                 new ReplayFile(ReplayFile.CurrentVersion, draft.Metadata.GameId, draft.Metadata.Seed, commands, final, draft.Metadata.Difficulty,
-                        draft.Metadata.ParentId, draft.Metadata.ForkAt)
+                        draft.Metadata.ParentId, draft.Metadata.ForkAt, Snapshots: [])
                     .Write(FinalPath(id));
                 File.Delete(DraftPath(id));
                 return new CompleteResult(true, last, null);
@@ -156,12 +156,15 @@ public sealed class FileReplayStore(string directory) : IReplayStore
     private static ReplayDocument FromDraft(ReplayId id, Draft draft) =>
         new(id, draft.Metadata, draft.Commands, draft.Commands.Count, null);
 
-    /// <summary>A replay in the existing format: every one of them is finished.</summary>
+    /// <summary>A replay file (version 1 or 2, read as 2): every one of them is finished; its snapshots go with it.</summary>
     private static ReplayDocument FromFile(ReplayId id, ReplayFile file)
     {
         var commands = file.Commands.Select((command, i) => ReplayCommands.ToReplay(i + 1, command)).ToList();
         var metadata = new ReplayMetadata(file.Seed, Game.Difficulty.FromName(file.Difficulty).Name, file.GameId, file.ParentId, file.ForkAt);
-        return new ReplayDocument(id, metadata, commands, commands.Count, ReplayCommands.Completion(commands.Count, file.Final));
+        var snapshots = (file.Snapshots ?? [])
+            .Select(snapshot => new ReplaySnapshot(snapshot.Step, JsonSerializer.Serialize(snapshot.State with { Commands = null }, GameSerializer.JsonOptions)))
+            .ToList();
+        return new ReplayDocument(id, metadata, commands, commands.Count, ReplayCommands.Completion(commands.Count, file.Final), snapshots);
     }
 
     /// <summary>The replay's id from its file: the name without <c>.draft.json</c> or <c>.json</c>.</summary>
