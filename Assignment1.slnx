@@ -6,4 +6,5 @@
   <Project Path="ReplayServer.Application/ReplayServer.Application.csproj" />
   <Project Path="ReplayServer.Domain/ReplayServer.Domain.csproj" />
   <Project Path="ReplayServer.Infrastructure/ReplayServer.Infrastructure.csproj" />
+  <Project Path="ReplayServer.Presentation/ReplayServer.Presentation.csproj" />
 </Solution>

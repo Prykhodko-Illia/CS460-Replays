@@ -69,7 +69,7 @@ public sealed class Replay
             return AppendResult.Refused(ReplayError.Invalid(invalid, LastSeq));
         if (fromSeq > LastSeq + 1)
             return AppendResult.Refused(new ReplayError(ReplayErrorCode.Conflict,
-                $"Commands {LastSeq + 1}–{fromSeq - 1} are missing: the next one expected is {LastSeq + 1}.",
+                Missing(LastSeq + 1, fromSeq - 1),
                 ExpectedFromSeq: LastSeq + 1, LastSeq: LastSeq, Conflict: ConflictType.Gap));
         if (batch!.FirstOrDefault(command => command.Seq <= LastSeq && !SameHash(commands[command.Seq - 1].Hash, command.Hash)) is { } other)
             return AppendResult.Refused(new ReplayError(ReplayErrorCode.Conflict,
@@ -148,4 +148,7 @@ public sealed class Replay
             return false;
         }
     }
+
+    private static string Missing(int first, int end) =>
+        (first == end ? $"Command {first} is missing" : $"Commands {first}–{end} are missing") + $": the next one expected is {first}.";
 }

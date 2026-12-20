@@ -106,7 +106,7 @@ public sealed class FileReplayStore(string directory) : IReplayStore
         var last = stored.Count;
         if (batch!.FromSeq > last + 1)
             return Refused(new ReplayError(ReplayErrorCode.Conflict,
-                $"Commands {last + 1}–{batch.FromSeq - 1} are missing: the next one expected is {last + 1}.",
+                Missing(last + 1, batch.FromSeq - 1),
                 ExpectedFromSeq: last + 1, LastSeq: last, Conflict: ConflictType.Gap));
         if (batch.Commands.FirstOrDefault(command => command.Seq <= last && stored[command.Seq - 1].Hash != command.Hash) is { } other)
             return Refused(new ReplayError(ReplayErrorCode.Conflict,
@@ -215,4 +215,7 @@ public sealed class FileReplayStore(string directory) : IReplayStore
     private static AppendResult Refused(ReplayError error) => new(false, false, error.LastSeq ?? 0, error);
 
     private static CompleteResult Failed(ReplayError error) => new(false, error.LastSeq ?? 0, error);
+
+    private static string Missing(int first, int end) =>
+        (first == end ? $"Command {first} is missing" : $"Commands {first}–{end} are missing") + $": the next one expected is {first}.";
 }
