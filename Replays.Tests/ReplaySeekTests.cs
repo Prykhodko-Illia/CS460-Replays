@@ -123,6 +123,24 @@ public sealed class ReplaySeekTests
     }
 
     [Fact]
+    public async Task H_opens_the_help_of_the_replay_screen_and_Esc_comes_back()
+    {
+        var game = Game(Submitted, 10);
+        game.Play(await Read("defeat"));
+        var replayScreen = game.GetLayer();
+
+        game.RaiseEvent(new KeyEvent(Key.H, 'h'));
+        Assert.NotSame(replayScreen, game.GetLayer());
+        game.RaiseEvent(new KeyEvent(Key.Escape, (char)27));
+        Assert.Same(replayScreen, game.GetLayer());
+
+        game.RaiseEvent(new KeyEvent(Key.ArrowLeft, '\0')); // the arrows work as keys too
+        Assert.Equal(35, game.Replay!.Step);
+        game.RaiseEvent(new KeyEvent(Key.ArrowRight, '\0'));
+        Assert.Equal(36, game.Replay!.Step);
+    }
+
+    [Fact]
     public async Task A_finished_game_cannot_be_taken_over()
     {
         var navigator = Watch(await Read("defeat"), 10);

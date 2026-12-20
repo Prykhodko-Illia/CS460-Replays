@@ -135,3 +135,5 @@ translated into English by Claude.
 - The parent id is the stable replay id: not a path in the file store, the server's id with HTTP. If the parent is
   still `local-…` in the queue (R3), the local id is written and replaced by the server's after it is synchronized.
 - The server lists the forks: `GET /replays/{id}/forks`, a use case for it, and `IReplayRepository.GetForksAsync`.
+- Added later by Illia (2026-12-21): **H** works on the replay screen too, as on every screen; it lists the replay
+  screen's keys, and Esc comes back.

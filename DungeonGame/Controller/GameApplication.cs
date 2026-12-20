@@ -129,7 +129,7 @@ public sealed class GameApplication : Application, IGameScreens
         result = new ResultScreen(views, Navigation, help, actions);
         var achievementsScreen = new AchievementsScreen(views, Navigation, help, actions, achievements);
         NewGame = new DifficultyScreen(views, Navigation, help, actions).Create();
-        replayScreen = new ReplayOverlayScreen(views, Navigation, actions, quests.Statuses);
+        replayScreen = new ReplayOverlayScreen(views, Navigation, help, actions, quests.Statuses);
         Menu = new MenuScreen(views, Navigation, help, actions, prompts, achievementsScreen, NewGame).Create(menuMessages);
 
         Subscribe(events);

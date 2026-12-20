@@ -179,6 +179,7 @@ what differs; a replay that was not finished is only played. On this screen, in 
 | → | One step forward (nothing at the last step) |
 | G | Go to step *k*: type the number, Enter (Esc cancels). A step that is not in the replay is refused on the prompt |
 | R | Take over the game at this step (R5) |
+| H | Help: the keys of this screen (Esc back) |
 
 Every other key is refused with a note. A snapshot of the game is kept every `--snapshot-interval` commands (10 by
 default) while the replay is played through; a jump starts from the nearest one before it, or plays on from the
