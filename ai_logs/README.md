@@ -45,5 +45,7 @@ python3 ai_logs/tools/export_session.py ~/.claude/projects/<project>/<session id
 
 ### Our evaluation
 
-*(Written by Illia: what was adopted, changed or rejected, and why.)*
+Actually, most of design was created and exaplined to Claude by me. However, sometimes it polished some things without asking me and notifying me about these results. These can be found in ai log
+
+Only once I changed what it proposed: it removed 'H' button from the replay screen, so I told to return it back
 
