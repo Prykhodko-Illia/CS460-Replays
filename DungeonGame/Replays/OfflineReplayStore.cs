@@ -27,7 +27,8 @@ public sealed class OfflineReplayStore : IReplayStore, IDisposable
     private readonly SemaphoreSlim wake = new(0);
     private readonly CancellationTokenSource stopping = new();
     private readonly Task dispatcher;
-    private bool offline;
+    private volatile bool offline;
+    private bool disposed;
 
     /// <param name="interval">How often the dispatcher tries again when nothing new was added.</param>
     public OfflineReplayStore(IReplayStore inner, ReplayQueue queue, IReplayIdMappingStore ids, Log log, TimeSpan? interval = null)
@@ -100,13 +101,24 @@ public sealed class OfflineReplayStore : IReplayStore, IDisposable
         return await inner.GetAsync(server);
     }
 
-    /// <summary>Stops the dispatcher, letting the entry being sent finish for at most two seconds. The queue stays on disk.</summary>
+    /// <summary>
+    /// Stops the dispatcher. While the server answers, it may send what still waits for at most two seconds in all
+    /// (as analytics does at exit); what is left stays in the queue on disk for the next run.
+    /// </summary>
     public void Dispose()
     {
+        if (disposed)
+            return;
+        disposed = true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Wake();
+        while (queue.Count > 0 && !offline && clock.Elapsed < ExitBudget && !dispatcher.IsCompleted)
+            Thread.Sleep(20);
         stopping.Cancel();
         try
         {
-            dispatcher.Wait(ExitBudget);
+            var left = ExitBudget - clock.Elapsed;
+            dispatcher.Wait(left > TimeSpan.Zero ? left : TimeSpan.Zero);
         }
         catch (AggregateException)
         {
