@@ -2,6 +2,7 @@ using DungeonGame;
 using DungeonGame.Analytics;
 using DungeonGame.Controller;
 using DungeonGame.Core;
+using DungeonGame.Game.Replays;
 using DungeonGame.Gui;
 using DungeonGame.Logging;
 using DungeonGame.Replays;
@@ -16,6 +17,7 @@ using DungeonGame.Views;
 // --log if given); the default level is info. Analytics go to Amplitude when AMPLITUDE_API_KEY is set.
 const string DefaultLogFile = "dungeon.log";
 const string DeviceIdFile = "device-id.txt";
+const string ReplaysDirectory = "replays";
 
 if (StartupOptions.Parse(args, out var error) is not { } options)
 {
@@ -23,23 +25,25 @@ if (StartupOptions.Parse(args, out var error) is not { } options)
     return 1;
 }
 
-ReplayFile? replay = null;
-if (options.ReplayFile is { } replayFile)
+// Where games are recorded and replays are read from.
+IReplayStore replayStore = new FileReplayStore(ReplaysDirectory);
+
+// Waited for here, not awaited: the window must be created on the main thread.
+ReplayDocument? replay = null;
+if (options.ReplayFile is { } replaySource)
 {
-    try
+    var found = replayStore.GetAsync(new ReplayId(replaySource)).GetAwaiter().GetResult();
+    if (found is not { Ok: true, Value: { } document })
     {
-        replay = ReplayFile.Read(replayFile);
-    }
-    catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-    {
-        Console.Error.WriteLine($"Can't play the replay: {e.Message}");
+        Console.Error.WriteLine($"Can't play the replay: {found.Error?.Message}");
         return 1;
     }
+    replay = document;
 }
 
 ILogTarget target = options.LogFile is null && options.IsGui ? new TerminalLogTarget() : new FileLogTarget(options.LogFile ?? DefaultLogFile);
 var log = new Log(target, options.LogLevel);
-var firstSeed = replay?.Seed ?? options.Seed ?? Random.Shared.Next();
+var firstSeed = replay?.Metadata.Seed ?? options.Seed ?? Random.Shared.Next();
 log.Info($"application started (ui {options.Ui}, first seed {firstSeed})");
 try
 {
@@ -49,7 +53,7 @@ try
     {
         using var window = new RaylibWindow("Dungeon");
         using var sprites = new Sprites(Path.Combine(AppContext.BaseDirectory, "assets"));
-        var app = new GameApplication(window, new GuiScreens(sprites, new GuiTextScreen()), firstSeed, log, analytics, replay is not null, options.Developer);
+        var app = new GameApplication(window, new GuiScreens(sprites, new GuiTextScreen()), firstSeed, log, analytics, replayStore, replay is not null, options.Developer);
         if (replay is not null)
             app.Play(replay);
         else
@@ -59,7 +63,7 @@ try
     else
     {
         var console = new Window();
-        var app = new GameApplication(console, new ConsoleScreens(console), firstSeed, log, analytics, replay is not null, options.Developer);
+        var app = new GameApplication(console, new ConsoleScreens(console), firstSeed, log, analytics, replayStore, replay is not null, options.Developer);
         if (replay is not null)
             app.Play(replay);
         app.Run();

@@ -52,6 +52,9 @@ public sealed record ReplayDiffered(int Commands, IReadOnlyList<string> Fields) 
 /// <summary>A replay stopped at command <paramref name="Command"/> (1-based): it could not be run on this game.</summary>
 public sealed record ReplayBroken(int Command, string Reason) : Message;
 
+/// <summary>A replay that was not finished was played back: it has no final state to compare.</summary>
+public sealed record ReplayUnfinished(int Commands) : Message;
+
 /// <summary>A developer command (--dev) that does not exist.</summary>
 public sealed record UnknownDeveloperCommand(string Name) : Message;
 

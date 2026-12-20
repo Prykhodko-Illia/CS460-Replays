@@ -74,6 +74,7 @@ public static class MessageText
         ReplayMatched m => $"Replay: {m.Commands} commands played, the same state as recorded.",
         ReplayDiffered m => $"Replay: {m.Commands} commands played, but it differs in {string.Join(", ", m.Fields)}.",
         ReplayBroken m => $"Replay stopped at command {m.Command}: {m.Reason}",
+        ReplayUnfinished m => $"Replay: {m.Commands} commands played; it was not finished, so there is no final state to compare.",
 
         _ => message.ToString(), // a message without words yet: shown as data rather than lost
     };

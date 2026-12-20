@@ -4,6 +4,7 @@ using DungeonGame.Controller.Screens;
 using DungeonGame.Core;
 using DungeonGame.Game;
 using DungeonGame.Game.Events;
+using DungeonGame.Game.Replays;
 using DungeonGame.Game.Saves;
 using DungeonGame.Logging;
 using DungeonGame.Messages;
@@ -29,7 +30,6 @@ public sealed class GameApplication : Application, IGameScreens
     private const string SavesDirectory = "saves";
     private const string ProfileFile = "profile.json";
     private const string ModsDirectory = "mods";
-    private const string ReplaysDirectory = "replays";
 
     private readonly MapScreen map;
     private readonly InventoryScreen inventory;
@@ -47,16 +47,18 @@ public sealed class GameApplication : Application, IGameScreens
     /// <param name="seed">Seed of the first new game; later new games get a random one.</param>
     /// <param name="log">The application's log, made from the start-up options.</param>
     /// <param name="analytics">Where usage events go, made from the start-up options.</param>
+    /// <param name="replayStore">Where games are recorded, chosen from the start-up options.</param>
     /// <param name="replaying">
     /// The application plays back a replay (<see cref="Play"/>): the profile is kept in memory only and no
-    /// replay is recorded, so watching a recording unlocks nothing for real and leaves <c>replays/</c> as it is.
+    /// replay is recorded, so watching a recording unlocks nothing for real and leaves the replay store as it is.
     /// </param>
     /// <param name="developer">Developer mode (<c>--dev</c>): T on the map opens the developer prompt.</param>
-    public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, bool replaying = false, bool developer = false) : base(platform)
+    public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, IReplayStore replayStore, bool replaying = false, bool developer = false) : base(platform)
     {
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(analytics);
+        ArgumentNullException.ThrowIfNull(replayStore);
         var menuMessages = new MessageLog(MenuMessageLines);
 
         // Model services: one event bus for the application; every game, new or loaded, publishes on it.
@@ -99,8 +101,8 @@ public sealed class GameApplication : Application, IGameScreens
         gameLog = new GameLogger(log);
         analyticsReporter = new AnalyticsReporter(analytics);
 
-        // Every game is recorded to replays/, unless this run plays one back.
-        replays = replaying ? null : new ReplayRecorder(ReplaysDirectory, log);
+        // Every game is recorded in the replay store, unless this run plays one back.
+        replays = replaying ? null : new ReplayRecorder(replayStore, log);
 
         // Controller: where the application goes.
         Navigation = new NavigationHandler(this, this, generator, saves, menuMessages, seed);
@@ -137,14 +139,14 @@ public sealed class GameApplication : Application, IGameScreens
     public ILayer Result(GameSession session) => result.Create(session);
 
     /// <summary><c>--replay</c>: plays <paramref name="replay"/> back on a new game with its seed.</summary>
-    public void Play(ReplayFile replay) => new ReplayPlayer(Navigation, log).Play(replay);
+    public void Play(ReplayDocument replay) => new ReplayPlayer(Navigation, log).Play(replay);
 
     /// <summary>
     /// Everything that listens to the game, in one place, in the order it hears an event. The log first, so it
     /// writes an event before anyone reacts to it; then the scorecard, so everyone after it reads it up to date.
     /// Quests and achievements announce on ActionFinished, after the action, so their messages also reach the
     /// result screen opened on GameEnded; quests first, so an achievement sees a quest's reward. Analytics
-    /// only reports, so its place does not matter. The replay recorder writes after them all, so the state it
+    /// only reports, so its place does not matter. The replay recorder records after them all, so the state it
     /// records already holds quest rewards.
     /// </summary>
     private void Subscribe(GameEvents events)
