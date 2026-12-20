@@ -137,3 +137,25 @@ translated into English by Claude.
 - The server lists the forks: `GET /replays/{id}/forks`, a use case for it, and `IReplayRepository.GetForksAsync`.
 - Added later by Illia (2026-12-21): **H** works on the replay screen too, as on every screen; it lists the replay
   screen's keys, and Esc comes back.
+
+## Target structure, R6 (2026-12-21, before the work on R6)
+
+![Hand-drawn target structure for R6](2026-12-21_target-structure_r6_hand-drawn.jpg)
+
+**Drawn by hand by Illia Prykhodko.** The text writes down Illia's explanation from the AI chat, typed and
+translated into English by Claude.
+
+- `--snapshot-interval N` reaches `FileReplayStore.Complete`, which writes version 2 through `ReplayFile.Write`:
+  `version = 2`, `parentId`, `forkAt` and the snapshots, every *N* commands. Only `FileReplayStore.Complete` writes
+  version 2; drafts stay without a version field.
+- Version 2 needs `version`, `gameId`, `seed`, `commands`, `final`, `difficulty` and `snapshots`; `parentId` and
+  `forkAt` are there only in a fork.
+- A version 1 file goes through **`ReplayFormatTransformer`**, which turns it into version 2, then `ReplayFile.Read`;
+  a version 2 file goes to `ReplayFile.Read` directly. Old files are not rewritten. An unknown version does not
+  crash the game: it shows a clear error that the replay cannot be loaded.
+- `ReplayFile.Read` gives a `ReplayDocument`, which goes on to the replay timeline: the navigator loads the file's
+  snapshots into `SnapshotCache` as ready restore points; when the file's step differs from `--snapshot-interval`,
+  it starts from the ready ones and caches the missing ones on the way.
+- HTTP does not change: R6 is only about the file format.
+- Tests: the three version 1 replays read and give the right state at every step; a written version 2 file is
+  checked for its metadata (`parentId`, `forkAt`), its snapshots, and the same state at every *k*.
