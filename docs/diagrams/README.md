@@ -96,8 +96,42 @@ Illia's answers, written down by Claude; the drawing for R4 and R5 comes next.
 
 - While a replay plays, in both interfaces: **←** one step back, **→** one step forward, **G** opens a number prompt
   to jump to step *k*.
-- **T** takes over: the player gets control at the current step (R5). Until then every other key is blocked.
+- **R** takes over (first said T, then changed to R): the player gets control at the current step (R5). Until then
+  every other key is blocked.
 - *N*, how often a snapshot is kept, is a command-line option, `--snapshot-interval`, 10 by default.
 - A step back at step 0 and a step forward at the last step do nothing. A *k* outside the replay is an explicit
   error status, and the player is told it cannot be done.
 - In a broken replay (a command fails at step *m*) only the steps up to *m* can be reached.
+
+## Target structure, R4 and R5 (2026-12-21, before the work on R4 and R5)
+
+![Hand-drawn target structure for R4 and R5](2026-12-21_target-structure_r4-r5_hand-drawn.jpg)
+
+**Drawn by hand by Illia Prykhodko.** The text writes down Illia's explanation from the AI chat, typed and
+translated into English by Claude.
+
+**Correction to the drawing:** on the photo *TakeOver* is written under **G**. Illia changed it afterwards:
+**G** opens the number prompt to jump to step *k*, and **R** takes over. (T stays the developer key.)
+
+- The command line gives `--snapshot-interval N` (10 by default) to `ReplayNavigator`.
+- **`ReplayNavigator`** (in `DungeonGame/Replays`) moves through a replay: `StepBackward`, `StepForward`, `Seek(k)`
+  and `TakeOver`, each returning a result like the store results of R1 and R2 (a navigator result, a take-over
+  result); a *k* outside the replay is an explicit `OutOfRange` status. It depends on `GameSerializer`,
+  `SnapshotCache` and the `ReplayDocument`.
+- **`SnapshotCache`** keeps a snapshot every *N* commands, in memory. Snapshots are taken gradually, while the
+  replay is played through, not for the whole replay at once. A snapshot is the state without the list of commands.
+- Forward to a near *k* with no snapshot in between: the commands are simply played on. When *k* is far, or a
+  snapshot is nearer, the navigator starts from that snapshot. `GameSerializer.Restore` stays as it is; the
+  navigator brings the rest up to date after a restore.
+- The same state (for the test of every *k*): the fields `ReplayCommands.Differences` compares. The message log is
+  cut and rebuilt up to *k*. Achievements are read-only while a replay is watched: watching does not roll back or
+  change progress.
+- **`ReplayOverlayScreen`** is a screen of its own: it shows step *k* of *n*, the replay's status and the keys.
+  Only its keys work while a replay is watched.
+- **R** takes over: `ReplayRecorder.StartForkAsync` gets the session, the parent replay's id, the step and the
+  metadata, and creates a new replay through `IReplayStore`. The fork is a whole replay with a copy of the commands
+  (it plays without its parent). After that the game is an ordinary session, and achievements count for real. A
+  finished game cannot be taken over.
+- The parent id is the stable replay id: not a path in the file store, the server's id with HTTP. If the parent is
+  still `local-…` in the queue (R3), the local id is written and replaced by the server's after it is synchronized.
+- The server lists the forks: `GET /replays/{id}/forks`, a use case for it, and `IReplayRepository.GetForksAsync`.
