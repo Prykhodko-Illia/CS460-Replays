@@ -64,3 +64,28 @@ a new replay; the old one does not change. Two requests for one replay at the sa
 - `IReplayStore` lives where the game rules are, in `DungeonGame`; `ReplayRecorder` stays in `Replays` and calls it.
   The adapter is still chosen in the composition root.
 - Errors are explicit results.
+
+## Target structure, R3 (2026-12-20, before the work on R3)
+
+![Hand-drawn target structure for R3](2026-12-20_target-structure_r3_hand-drawn.jpg)
+
+**Drawn by hand by Illia Prykhodko.** As above, the text only writes down Illia's explanation from the AI chat,
+typed and translated into English by Claude.
+
+- `ReplayRecorder` (the game) calls `IReplayStore`. **New:** `OfflineReplayStore` implements `IReplayStore`; it is
+  a decorator around `HttpReplayStore`, which it gets in its constructor (the inner store), together with the queue
+  and the mapping of local ids to server ids. It lives in `DungeonGame/Replays` and is put together in the
+  composition root.
+- **Create** makes a temporary client-side replay id at once, marked as local (`local-…`). A mapping store
+  (`IReplayIdMappingStore`) keeps two tables: local id → server id, and game id → local id.
+- **The queue** holds every operation, Create, Append and Complete, in one shared ordered queue: an Append cannot
+  go before its Create, and Complete goes after all the Appends. It is a JSON Lines file in the replays directory.
+  An entry is removed only after the server has explicitly confirmed it.
+- **Append** puts the commands in the queue and returns success at once (not a duplicate), so the game never waits.
+- **A background dispatcher** sends the queue: right after the game starts, when a new entry appears, and on a
+  timer. Writing and reading the queue never happen at the same time (a semaphore). It sends in order: Create, the
+  Appends by growing `fromSeq`, then Complete.
+- When the server is down, or does not have the replay yet, the entry stays in the queue as not synchronized and is
+  sent later. Later conflicts are handled by the dispatcher, not by `ReplayRecorder`: an entry with a mismatch or a
+  conflict is moved to a separate JSON Lines file for such entries, and nothing more is done for that replay until
+  its state is synchronized.
