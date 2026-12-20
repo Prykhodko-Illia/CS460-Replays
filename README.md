@@ -137,13 +137,22 @@ dotnet run --project DungeonGame -- --replay 6a4a7c86            # replays/6a4a7
 ```sh
 dotnet run --project ReplayServer.Presentation                                     # http://localhost:5080
 dotnet run --project DungeonGame -- --replay-store http
-dotnet run --project DungeonGame -- --replay-store http --replay <id>
+dotnet run --project DungeonGame -- --replay-store http --replay <id>                 # the server's id or local-…
 dotnet run --project DungeonGame -- --replay-store http --replay-url http://localhost:5081 # another address
 ```
 
-Without the server, or when it does not answer within 3 seconds, the game goes on and logs a warning; the
-commands are sent again after the next action. If the server lost the replay (it was restarted), the game goes on
-in a new replay with all its commands.
+**Offline play (R3).** With `--replay-store http` the game never waits for the server: a new replay gets a local id
+at once (`local-…`, in the log), and every Create, Append and Complete is put in one ordered queue on disk,
+`replays/replay-queue.jsonl`, and the game goes on. A background dispatcher sends the queue in order right after
+start, when something is added and every 5 seconds; an entry is removed only once the server confirms it. With the
+server down or slow (no answer in 3 seconds) the entries wait, also over a restart of the game; at exit the
+dispatcher sends what waits for at most 2 more seconds. `replays/replay-ids.json` maps local ids to the server's,
+so `--replay local-…` works once the replay has reached the server. An entry the server refuses (a conflict, an
+invalid batch, or a replay the server no longer has after its own restart) is moved, with the rest of its replay,
+to `replays/replay-queue.refused.jsonl` with the reason, and nothing more of that replay is sent.
+
+To see it: play with the server stopped (the log says `replay queue: … wait`), then start the server and run the
+game again; the log says `replay queue: local-… is replay <id> on the server`.
 
 The server's routes (the bodies are JSON; a refusal has `{ code, message, expectedFromSeq, lastSeq, conflictSeq,
 conflict }`):
