@@ -8,7 +8,8 @@ the supplied generator (`DungeonMapStarter`), fight monsters and collect items. 
 
 **Replay assignment** (this repository): it starts from an unchanged copy of Assignment 2 (`5c38e7a`). Replays
 are written and read through a replay store, on files or on a replay server (R1, R2), also without the server
-(R3); a watched replay can be stepped through (R4) and taken over (R5): see [Replays](#replays).
+(R3); a watched replay can be stepped through (R4) and taken over (R5); replay files have a version 2 with
+snapshots, and version 1 files still play (R6): see [Replays](#replays).
 The diagram of the target structure: [docs/diagrams/](docs/diagrams/README.md).
 
 ## What works
@@ -108,7 +109,7 @@ All options (any order):
 | `--replay <file or id>` | Play a recorded game back (see [Replays](#replays)) |
 | `--replay-store file\|http` | Where games are recorded and replays read from: files in `replays/` (default) or the replay server |
 | `--replay-url <url>` | The replay server's address; `http://localhost:5080` by default |
-| `--snapshot-interval <n>` | While a replay is watched, a snapshot is kept every *n* commands; 10 by default |
+| `--snapshot-interval <n>` | A snapshot every *n* commands, written into a recorded replay file and kept while a replay is watched; 10 by default |
 | `--dev` | Developer mode: developer commands on the map (T) |
 | `--log <file>` | Where the log goes. Default: `dungeon.log` in the console, the terminal in the window |
 | `--log-level debug\|info\|warning\|error` | What is logged; `info` by default |
@@ -124,14 +125,22 @@ Every game is recorded while it is played, in one of two replay stores; an unkno
 start with a message.
 
 **Files** (the default): the commands of a game go to `replays/<replay id>.draft.json` after every action; when
-the game ends, the replay is written in the format of Assignment 2, `replays/<replay id>.json`, and the draft is
-removed. To play one back, give its file or its id:
+the game ends, the replay is written as `replays/<replay id>.json`, version 2, and the draft is removed. To play one
+back, give its file or its id:
 
 ```sh
 dotnet run --project DungeonGame -- --replay replays/victory.json
 dotnet run --project DungeonGame -- --ui gui --replay replays/defeat.json
 dotnet run --project DungeonGame -- --replay 6a4a7c86            # replays/6a4a7c86.json, or its draft
 ```
+
+**Replay file versions (R6).** Version 2: `version`, `gameId`, `seed`, `commands`, `final`, `difficulty` and
+`snapshots` (the state every `--snapshot-interval` commands, taken while the game was played: `{ step, state }`),
+and for a fork `parentId` and `forkAt`. Version 1 (Assignment 2, like the submitted `replays/*.json`) is read as
+version 2 without snapshots (`ReplayFormatTransformer`); the file is not rewritten. Any other version stops the
+start with `Can't play the replay: … has version 3; this game reads versions 1 and 2.` A watched replay starts from
+the file's snapshots and keeps its own every `--snapshot-interval` commands where the file has none. Drafts have no
+version; the server's replays (HTTP) do not change.
 
 **The replay server** (in memory: its replays last as long as it runs). Start it in one terminal, then play with
 `--replay-store http`; the log (`dungeon.log`) says `replay: game … is recorded as replay <id>`:
