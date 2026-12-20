@@ -1,0 +1,66 @@
+# Diagrams
+
+## Target structure, R1 and R2 (2026-12-20, before the main work)
+
+![Hand-drawn target structure for R1 and R2](2026-12-20_target-structure_r1-r2_hand-drawn.jpg)
+
+**Drawn by hand by Illia Prykhodko.** The text below only writes down Illia's own explanation of the drawing from
+the AI chat; it was typed and translated into English by Claude, which added no design to it.
+R3–R6 are not on this drawing yet.
+
+**How to read the arrows**
+
+- **Solid line:** a dependency.
+- **Dashed line:** *not* a dependency. It shows what is used at run time, through the interface.
+
+**R1, the client**
+
+- `IReplayStore` is an interface; `HTTPReplayStore` and `FileReplayStore` implement it.
+- A command-line argument chooses the implementation: `http` or `file`. With any other value the game does not start.
+
+**R2, the server**
+
+- Presentation: the `/replays` endpoints given in the assignment.
+- Application: Create / Append / Get, and the `IReplayRepository` interface.
+- Infrastructure: the implementation of `IReplayRepository`.
+- Domain: `Replay`.
+
+### Clarified by Illia after the drawing (same day)
+
+The photo is unchanged; where it differs, this list is newer.
+
+- `ReplayRecorder` calls `IReplayStore`. `GameSession` does not depend on writing or reading replays (the drawing
+  shows an arrow from it to the interface).
+- Without the option the game uses the file store. The server address is a separate option, localhost by default.
+- The implementations are chosen and created in the composition root: on the client from the command-line argument,
+  on the server in its `Program.cs`.
+- `Replay` (Domain) checks the sequence. The Append use case (Application) loads the replay through
+  `IReplayRepository`, calls its append and saves the state.
+- The server does not know the game's command types, so an unknown command alone is not a 400.
+
+| Status | When |
+|---|---|
+| 404 | Unknown id |
+| 409 | Sequence gap: `fromSeq` is greater than the last number plus 1. Sequence conflict: the other sequence problems. The body names the problem and the expected number |
+| 400 | `fromSeq` below 1, invalid JSON, no commands |
+| 5xx | Problems of the server itself |
+
+An exact repeat of a batch is accepted and not duplicated. After "same number, different content" the client creates
+a new replay; the old one does not change. Two requests for one replay at the same time are handled one after another
+(a lock on that replay).
+
+- The server compares hashes of the JSON: the same hash means a repeat, which is not written again.
+- `IReplayStore` also has Complete, with the final sequence number and the final state. `FileReplayStore` appends the
+  batches to a draft and Complete finalizes it. The server gets one more route, `POST /replays/{id}/complete`, and
+  still does not know the game rules. A final number that does not match the last command is a gap or a conflict.
+- The link between a game id and its replay id is kept in a local map.
+- After a conflict the HTTP client creates a new replay; with files a separate file is created.
+- All methods of `IReplayStore` are asynchronous (`Task`). The interface is placed next to `ReplayRecorder`.
+- `--replay` takes a file path with the file store and a replay id with the HTTP store.
+- A batch that overlaps commands already stored is accepted when their hashes match; only the new commands are
+  added. Each command has its own hash.
+- Complete is called after `ActionFinished` of the session's final event. No Append after Complete: a loaded save
+  goes on in a separate replay.
+- `IReplayStore` lives where the game rules are, in `DungeonGame`; `ReplayRecorder` stays in `Replays` and calls it.
+  The adapter is still chosen in the composition root.
+- Errors are explicit results.
