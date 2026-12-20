@@ -159,3 +159,5 @@ translated into English by Claude.
 - HTTP does not change: R6 is only about the file format.
 - Tests: the three version 1 replays read and give the right state at every step; a written version 2 file is
   checked for its metadata (`parentId`, `forkAt`), its snapshots, and the same state at every *k*.
+- Decided by Illia afterwards (2026-12-21): **`ReplayRecorder` takes the snapshots** every *N* commands while the
+  game is played and passes them in `ReplayCompletion`, so `FileReplayStore.Complete` can write them.

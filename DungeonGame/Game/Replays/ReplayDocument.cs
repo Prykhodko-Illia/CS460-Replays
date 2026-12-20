@@ -18,9 +18,10 @@ public sealed record CommandBatch(int FromSeq, IReadOnlyList<ReplayCommand> Comm
 
 /// <summary>
 /// How a replay ended: the number of its last command, the final state as JSON, and the hash of the fields of the
-/// state that a playback compares (not the game id, the messages or the commands).
+/// state that a playback compares (not the game id, the messages or the commands). <paramref name="Snapshots"/> are
+/// the states the recorder took every N commands while the game was played (R6), for a store that keeps them.
 /// </summary>
-public sealed record ReplayCompletion(int FinalSeq, string FinalStateJson, string FinalStateHash);
+public sealed record ReplayCompletion(int FinalSeq, string FinalStateJson, string FinalStateHash, IReadOnlyList<ReplaySnapshot>? Snapshots = null);
 
 /// <summary>The state after the first <paramref name="Step"/> commands, as JSON, kept in a replay file (version 2).</summary>
 public sealed record ReplaySnapshot(int Step, string StateJson);
