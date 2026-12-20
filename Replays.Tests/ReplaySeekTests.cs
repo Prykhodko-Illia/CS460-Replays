@@ -150,6 +150,71 @@ public sealed class ReplaySeekTests
         Assert.Equal(NavigatorStatus.TakenOver, navigator.Seek(10).Status);
     }
 
+    [Theory]
+    [InlineData("defeat")]
+    [InlineData("quest")]
+    [InlineData("victory")]
+    public void A_version_1_file_is_read_as_version_2_without_snapshots_and_is_not_rewritten(string name)
+    {
+        var path = Path.Combine(Repository.Root, "replays", name + ".json");
+        var before = File.ReadAllText(path);
+        var file = ReplayFile.Read(path);
+        Assert.Equal((2, 0), (file.Version, file.Snapshots!.Count));
+        Assert.NotEmpty(file.Commands);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Contains("\"version\": 1", before);
+    }
+
+    [Fact]
+    public async Task A_version_1_file_without_a_difficulty_is_Normal_and_an_unknown_version_is_a_clear_error()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Repository.Root, "replays", "defeat.json")))!.AsObject();
+        json.Remove("difficulty");
+        File.WriteAllText(Path.Combine(folder, "old.json"), json.ToJsonString());
+        Assert.Equal("Normal", ReplayFile.Read(Path.Combine(folder, "old.json")).Difficulty);
+
+        json["version"] = 3;
+        File.WriteAllText(Path.Combine(folder, "future.json"), json.ToJsonString());
+        var error = Assert.Throws<InvalidDataException>(() => ReplayFile.Read(Path.Combine(folder, "future.json")));
+        Assert.Contains("version 3", error.Message);
+        var read = await new FileReplayStore(folder).GetAsync(new ReplayId("future"));
+        Assert.False(read.Ok);
+        Assert.Contains("version 3", read.Error!.Message);
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_version_2_file_keeps_its_parent_and_snapshots_and_every_step_has_the_same_state()
+    {
+        var replay = await Read("defeat");
+        var recorded = ReplayFile.Read(Path.Combine(Repository.Root, "replays", "defeat.json"));
+        var expected = Enumerable.Range(0, replay.Commands.Count + 1).Select(k => PlayedFromStart(replay, k)).ToList();
+        var everySix = Enumerable.Range(1, replay.Commands.Count / 6).Select(i => new ReplayFileSnapshot(i * 6, expected[i * 6] with { Commands = null })).ToList();
+
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        (recorded with { ParentId = "defeat", ForkAt = 0, Snapshots = everySix }).Write(Path.Combine(folder, "fork.json"));
+        var written = File.ReadAllText(Path.Combine(folder, "fork.json"));
+        Assert.Contains("\"version\": 2", written);
+        Assert.Contains("\"snapshots\"", written);
+
+        var document = (await new FileReplayStore(folder).GetAsync(new ReplayId("fork"))).Value!;
+        Assert.Equal(("defeat", 0, 6), (document.Metadata.ParentId, document.Metadata.ForkAt!.Value, document.Snapshots!.Count));
+
+        // Written every 6 steps, watched every 7: the file's snapshots are ready at once (the last one takes it to
+        // step 36 without playing), the navigator's own are added on the way.
+        var navigator = Watch(document, snapshotInterval: 7);
+        Assert.Equal(1 + 6, navigator.Snapshots);
+        foreach (var k in EveryStepInThreeOrders(replay.Commands.Count))
+        {
+            Assert.True(navigator.Seek(k).Ok, $"step {k}");
+            var differences = ReplayCommands.Differences(expected[k], GameSerializer.Capture(navigator.Session));
+            Assert.True(differences.Count == 0, $"step {k} differs in {string.Join(", ", differences)}");
+        }
+        Assert.Equal(1 + 6 + 5, navigator.Snapshots); // and 7, 14, 21, 28, 35 of its own
+        Directory.Delete(folder, recursive: true);
+    }
+
     private sealed class NoLog : ILogTarget
     {
         public void WriteLine(string line) { }

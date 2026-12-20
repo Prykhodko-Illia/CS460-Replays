@@ -5,7 +5,8 @@ namespace DungeonGame.Replays;
 /// <summary>
 /// The snapshots of one watched replay, in memory (Memento: <see cref="GameSerializer.Capture"/> makes them, the
 /// navigator restores them). It keeps the state at step 0 and at every <see cref="Interval"/>-th step, never every
-/// step. A snapshot is the state without the list of commands: the commands are the replay's.
+/// step, and the snapshots the replay file brought (<see cref="Preload"/>). A snapshot is the state without the list
+/// of commands: the commands are the replay's.
 /// </summary>
 public sealed class SnapshotCache
 {
@@ -33,6 +34,17 @@ public sealed class SnapshotCache
         ArgumentNullException.ThrowIfNull(snapshot);
         if (Keeps(step))
             snapshots[step] = snapshot with { Commands = null };
+    }
+
+    /// <summary>
+    /// Keeps a ready snapshot from a replay file (R6) at <paramref name="step"/>, whatever the interval: the file may
+    /// have been written with another one.
+    /// </summary>
+    public void Preload(int step, GameSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentOutOfRangeException.ThrowIfNegative(step);
+        snapshots[step] = snapshot with { Commands = null };
     }
 
     /// <summary>The kept snapshot at the latest step not after <paramref name="step"/>.</summary>

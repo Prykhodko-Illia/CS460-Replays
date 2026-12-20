@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DungeonGame.Game;
 using DungeonGame.Game.Commands;
 using DungeonGame.Game.Events;
@@ -17,7 +18,8 @@ namespace DungeonGame.Replays;
 /// after it are played. After a restore the navigator brings the game up to date: its recording holds the commands
 /// up to that step, and <see cref="GameRestored"/> tells everyone who follows the game (quests, achievements,
 /// statistics) that this is the game now. A command that cannot be played marks the replay as broken there: the
-/// steps after it cannot be reached.
+/// steps after it cannot be reached. The snapshots a replay file brings (R6) are ready restore points from the start;
+/// the missing ones are kept on the way, at the navigator's own interval.
 /// </summary>
 public sealed class ReplayNavigator
 {
@@ -53,6 +55,8 @@ public sealed class ReplayNavigator
         LastStep = commands.Count;
         Session = generator.CreateSession(replay.Metadata.Seed, Difficulty.FromName(replay.Metadata.Difficulty));
         snapshots.Add(0, GameSerializer.Capture(Session));
+        foreach (var ready in replay.Snapshots ?? [])
+            Preload(ready);
         log.Info($"replay {replay.Id} of game {replay.Metadata.GameId}: seed {replay.Metadata.Seed}, {Session.Difficulty.Name}, " +
                  $"{replay.Commands.Count} commands{(replay.Completion is null ? ", not finished" : "")}, a snapshot every {snapshots.Interval}");
     }
@@ -111,6 +115,24 @@ public sealed class ReplayNavigator
         takenOver = true;
         log.Info($"replay {Replay.Id} taken over at step {Step}");
         return new TakeOverResult(true, NavigatorStatus.Ok, Session, Replay.Id, Step);
+    }
+
+    /// <summary>A snapshot from the replay file, if it is one of this replay's steps and can be restored.</summary>
+    private void Preload(ReplaySnapshot ready)
+    {
+        if (ready.Step <= 0 || ready.Step > LastStep)
+            return; // step 0 is the navigator's own; a step after a broken command cannot be reached
+        try
+        {
+            var state = JsonSerializer.Deserialize<GameSnapshot>(ready.StateJson, GameSerializer.JsonOptions)
+                        ?? throw new InvalidDataException("empty");
+            _ = serializer.Restore(state); // a snapshot that cannot be restored is not kept
+            snapshots.Preload(ready.Step, state);
+        }
+        catch (Exception e) when (e is JsonException or InvalidDataException)
+        {
+            log.Warning($"replay {Replay.Id}: the snapshot at step {ready.Step} cannot be used ({e.Message}); skipped");
+        }
     }
 
     private NavigatorResult Stay() =>
