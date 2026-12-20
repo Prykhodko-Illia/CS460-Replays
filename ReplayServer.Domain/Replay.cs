@@ -49,10 +49,16 @@ public sealed class Replay
     public static Result<Replay> Create(string id, ReplayMetadata? metadata)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        if (metadata is null || string.IsNullOrWhiteSpace(metadata.Difficulty) || string.IsNullOrWhiteSpace(metadata.GameId))
-            return Result<Replay>.Failure(ReplayError.Invalid("A replay needs a seed, a difficulty and a game id."));
-        return Result<Replay>.Success(new Replay(id, metadata));
+        return Validate(metadata) is { } error
+            ? Result<Replay>.Failure(error)
+            : Result<Replay>.Success(new Replay(id, metadata!));
     }
+
+    /// <returns>Why a replay cannot be created with <paramref name="metadata"/>, or <c>null</c>.</returns>
+    public static ReplayError? Validate(ReplayMetadata? metadata) =>
+        metadata is null || string.IsNullOrWhiteSpace(metadata.Difficulty) || string.IsNullOrWhiteSpace(metadata.GameId)
+            ? ReplayError.Invalid("A replay needs a seed, a difficulty and a game id.")
+            : null;
 
     public AppendResult Append(int fromSeq, IReadOnlyList<ReplayCommand>? batch)
     {
