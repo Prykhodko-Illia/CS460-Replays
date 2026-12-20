@@ -1,0 +1,156 @@
+using DungeonGame.Analytics;
+using DungeonGame.Controller;
+using DungeonGame.Core;
+using DungeonGame.Game.Replays;
+using DungeonGame.Game.Saves;
+using DungeonGame.Logging;
+using DungeonGame.Messages;
+using DungeonGame.Replays;
+using DungeonGame.Views;
+
+namespace Replays.Tests;
+
+/// <summary>
+/// R4 and R5 on the real game, with the replays of Assignment 2. The game runs in a folder of its own (its
+/// profile and saves are relative to the working folder), so these tests run one after another.
+/// </summary>
+[Collection(GameFolder.Name)]
+public sealed class ReplaySeekTests
+{
+    private static readonly IReplayStore Submitted = new FileReplayStore(Path.Combine(Repository.Root, "replays"));
+
+    private static async Task<ReplayDocument> Read(string name) => (await Submitted.GetAsync(new ReplayId(name))).Value!;
+
+    private static GameApplication Game(IReplayStore store, int snapshotInterval)
+    {
+        var window = new Window(TextReader.Null, TextWriter.Null);
+        return new GameApplication(window, new ConsoleScreens(window), 1, new Log(new NoLog(), LogLevel.Error),
+            new GameAnalytics(null, "", "console"), store, replaying: true, snapshotInterval: snapshotInterval);
+    }
+
+    private static ReplayNavigator Watch(ReplayDocument replay, int snapshotInterval, IReplayStore? store = null)
+    {
+        var game = Game(store ?? Submitted, snapshotInterval);
+        game.Play(replay);
+        return game.Replay!;
+    }
+
+    /// <summary>The state after playing the first <paramref name="k"/> commands from the start: no snapshot but step 0.</summary>
+    private static GameSnapshot PlayedFromStart(ReplayDocument replay, int k)
+    {
+        var start = replay with { Commands = replay.Commands.Take(k).ToList(), LastSeq = k, Completion = null };
+        var navigator = Watch(start, int.MaxValue);
+        Assert.Equal(k, navigator.Step);
+        return GameSerializer.Capture(navigator.Session);
+    }
+
+    /// <summary>Every step three times: from the last down to 0, up again, and in a shuffled order.</summary>
+    private static IEnumerable<int> EveryStepInThreeOrders(int last)
+    {
+        var steps = Enumerable.Range(0, last + 1).ToList();
+        return Enumerable.Reverse(steps).Concat(steps).Concat(steps.OrderBy(_ => Random.Shared.Next()));
+    }
+
+    [Theory]
+    [InlineData("defeat")]
+    [InlineData("quest")]
+    [InlineData("victory")]
+    public async Task Jumping_to_every_step_gives_the_state_of_playing_from_the_start_to_it(string name)
+    {
+        var replay = await Read(name);
+        var expected = Enumerable.Range(0, replay.Commands.Count + 1).Select(k => PlayedFromStart(replay, k)).ToList();
+        var navigator = Watch(replay, snapshotInterval: 7);
+
+        foreach (var k in EveryStepInThreeOrders(replay.Commands.Count))
+        {
+            Assert.True(navigator.Seek(k).Ok, $"step {k}");
+            var differences = ReplayCommands.Differences(expected[k], GameSerializer.Capture(navigator.Session));
+            Assert.True(differences.Count == 0, $"step {k} differs in {string.Join(", ", differences)}");
+        }
+        Assert.Equal(replay.Commands.Count / 7 + 1, navigator.Snapshots); // step 0 and every 7th, not every step
+    }
+
+    [Fact]
+    public async Task Steps_at_the_ends_do_nothing_and_a_step_outside_is_out_of_range()
+    {
+        var replay = await Read("defeat");
+        var navigator = Watch(replay, 10);
+        Assert.Equal((true, 36), (navigator.StepForward() is var forward ? (forward.Ok, forward.Step) : default));
+        navigator.Seek(0);
+        Assert.Equal((true, 0), (navigator.StepBackward() is var back ? (back.Ok, back.Step) : default));
+        Assert.Equal(NavigatorStatus.OutOfRange, navigator.Seek(-1).Status);
+        Assert.Equal(NavigatorStatus.OutOfRange, navigator.Seek(37).Status);
+        Assert.Equal(0, navigator.Step);
+        Assert.Equal((true, 1), (navigator.StepForward() is var one ? (one.Ok, one.Step) : default));
+    }
+
+    [Fact]
+    public async Task A_broken_command_limits_the_steps_to_the_ones_before_it()
+    {
+        var replay = await Read("defeat");
+        const string notACommand = "{\"kind\":\"NoSuchCommand\"}";
+        var commands = replay.Commands.ToList();
+        commands[4] = commands[4] with { JsonPayload = notACommand, Hash = ReplayCommands.Sha256(notACommand) };
+        var navigator = Watch(replay with { Commands = commands }, 10);
+
+        Assert.Equal((4, 4), (navigator.LastStep, navigator.Step));
+        Assert.IsType<ReplayBroken>(navigator.Verdict);
+        Assert.Equal(NavigatorStatus.OutOfRange, navigator.Seek(5).Status);
+        Assert.True(navigator.Seek(2).Ok);
+    }
+
+    [Fact]
+    public async Task Taking_over_records_a_fork_with_a_copy_of_the_commands_and_leaves_the_parent()
+    {
+        var replay = await Read("defeat");
+        var forks = Path.Combine(Path.GetTempPath(), "forks-" + Guid.NewGuid().ToString("N"));
+        var store = new FileReplayStore(forks);
+        var game = Game(store, 10);
+        game.Play(replay);
+        game.Replay!.Seek(10);
+
+        game.RaiseEvent(new KeyEvent(Key.R, 'r')); // take over
+        Assert.Null(game.Replay);
+        game.RaiseEvent(new KeyEvent(Key.W, 'w')); // a step of the player's own, on the map
+
+        var draft = Assert.Single(Directory.GetFiles(forks, "*.draft.json"));
+        var fork = (await store.GetAsync(new ReplayId(draft))).Value!;
+        Assert.Equal(("defeat", 10), (fork.Metadata.ParentId, fork.Metadata.ForkAt!.Value));
+        Assert.Equal(11, fork.LastSeq);
+        Assert.Equal(replay.Commands.Take(10).Select(command => command.Hash), fork.Commands.Take(10).Select(command => command.Hash));
+        Assert.Equal(36, (await Read("defeat")).LastSeq); // the parent did not change
+        Directory.Delete(forks, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_finished_game_cannot_be_taken_over()
+    {
+        var navigator = Watch(await Read("defeat"), 10);
+        Assert.Equal(NavigatorStatus.GameOver, navigator.TakeOver().Status);
+        Assert.True(navigator.Seek(35).Ok); // before the defeat it can
+        Assert.Equal(NavigatorStatus.Ok, navigator.TakeOver().Status);
+        Assert.Equal(NavigatorStatus.TakenOver, navigator.Seek(10).Status);
+    }
+
+    private sealed class NoLog : ILogTarget
+    {
+        public void WriteLine(string line) { }
+    }
+}
+
+/// <summary>Tests that start the game share one working folder of their own and run one after another.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class GameFolder : ICollectionFixture<GameFolder.Folder>
+{
+    public const string Name = "the game's working folder";
+
+    public sealed class Folder
+    {
+        public Folder()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "dungeon-tests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            Directory.SetCurrentDirectory(path);
+        }
+    }
+}

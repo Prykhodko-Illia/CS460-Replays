@@ -72,6 +72,9 @@ public sealed class ReplayNavigator
 
     public ReplayPosition Position => new(Replay.Id, Step, Replay.Commands.Count, LastStep, Verdict);
 
+    /// <summary>How many snapshots are kept now: step 0 and every N-th step reached so far, never every step.</summary>
+    public int Snapshots => snapshots.Count;
+
     /// <summary>One step back; at step 0 nothing happens.</summary>
     public NavigatorResult StepBackward() => Step == 0 ? Stay() : Seek(Step - 1);
 
