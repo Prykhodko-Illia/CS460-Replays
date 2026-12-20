@@ -55,6 +55,15 @@ public sealed record ReplayBroken(int Command, string Reason) : Message;
 /// <summary>A replay that was not finished was played back: it has no final state to compare.</summary>
 public sealed record ReplayUnfinished(int Commands) : Message;
 
+/// <summary>A key other than the replay's while a replay is watched.</summary>
+public sealed record ReplayKeysOnly : Message;
+
+/// <summary>The step asked for is not in the replay: it has steps 0 to <paramref name="LastStep"/>.</summary>
+public sealed record ReplayStepOutOfRange(int Step, int LastStep) : Message;
+
+/// <summary>What was typed in the step prompt is not a whole number.</summary>
+public sealed record NotAStepNumber(string Text) : Message;
+
 /// <summary>A developer command (--dev) that does not exist.</summary>
 public sealed record UnknownDeveloperCommand(string Name) : Message;
 

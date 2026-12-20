@@ -41,6 +41,11 @@ public sealed class GameApplication : Application, IGameScreens
     private readonly AnalyticsReporter analyticsReporter;
     private readonly ReplayRecorder? replays;
     private readonly Log log;
+    private readonly GameEvents events;
+    private readonly Generator generator;
+    private readonly GameSerializer saves;
+    private readonly ReplayOverlayScreen replayScreen;
+    private readonly int snapshotInterval;
 
     /// <param name="platform">Runs the main loop: the console or a window.</param>
     /// <param name="views">The views of the same interface.</param>
@@ -49,11 +54,12 @@ public sealed class GameApplication : Application, IGameScreens
     /// <param name="analytics">Where usage events go, made from the start-up options.</param>
     /// <param name="replayStore">Where games are recorded, chosen from the start-up options.</param>
     /// <param name="replaying">
-    /// The application plays back a replay (<see cref="Play"/>): the profile is kept in memory only and no
-    /// replay is recorded, so watching a recording unlocks nothing for real and leaves the replay store as it is.
+    /// The application plays back a replay (<see cref="Play"/>): achievements are read-only and no replay is
+    /// recorded, so watching a recording unlocks nothing and leaves the replay store as it is.
     /// </param>
     /// <param name="developer">Developer mode (<c>--dev</c>): T on the map opens the developer prompt.</param>
-    public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, IReplayStore replayStore, bool replaying = false, bool developer = false) : base(platform)
+    /// <param name="snapshotInterval">Every how many commands a watched replay keeps a snapshot (<c>--snapshot-interval</c>).</param>
+    public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, IReplayStore replayStore, bool replaying = false, bool developer = false, int snapshotInterval = 10) : base(platform)
     {
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(log);
@@ -62,15 +68,16 @@ public sealed class GameApplication : Application, IGameScreens
         var menuMessages = new MessageLog(MenuMessageLines);
 
         // Model services: one event bus for the application; every game, new or loaded, publishes on it.
-        var events = new GameEvents();
-        var generator = new Generator(events);
-        var saves = new GameSerializer(SavesDirectory, generator, events);
+        events = new GameEvents();
+        generator = new Generator(events);
+        saves = new GameSerializer(SavesDirectory, generator, events);
+        this.snapshotInterval = snapshotInterval;
 
         // The player's profile and the achievements: one profile for every game; each achievement class
         // found in the game or in a mod is created, with constructor services from the published list.
         // A class that cannot be created is a warning in the log, and skipped.
         this.log = log;
-        var profile = replaying ? PlayerProfile.InMemory() : PlayerProfile.Load(ProfileFile);
+        var profile = PlayerProfile.Load(ProfileFile);
         if (profile.Problem is { } problem)
             log.Warning($"profile: {problem}");
         var services = new Dictionary<Type, object>
@@ -120,6 +127,7 @@ public sealed class GameApplication : Application, IGameScreens
         result = new ResultScreen(views, Navigation, help, actions);
         var achievementsScreen = new AchievementsScreen(views, Navigation, help, actions, achievements);
         NewGame = new DifficultyScreen(views, Navigation, help, actions).Create();
+        replayScreen = new ReplayOverlayScreen(views, Navigation, actions, quests.Statuses);
         Menu = new MenuScreen(views, Navigation, help, actions, prompts, achievementsScreen, NewGame).Create(menuMessages);
 
         Subscribe(events);
@@ -138,8 +146,20 @@ public sealed class GameApplication : Application, IGameScreens
 
     public ILayer Result(GameSession session) => result.Create(session);
 
-    /// <summary><c>--replay</c>: plays <paramref name="replay"/> back on a new game with its seed.</summary>
-    public void Play(ReplayDocument replay) => new ReplayPlayer(Navigation, log).Play(replay);
+    /// <summary>The replay being watched (<see cref="Play"/>); <c>null</c> when none is.</summary>
+    public ReplayNavigator? Replay { get; private set; }
+
+    /// <summary>
+    /// <c>--replay</c>: plays <paramref name="replay"/> through at once on a new game with its seed (keeping
+    /// snapshots on the way), compares the state with the recorded one, and opens the replay screen at the last step.
+    /// </summary>
+    public void Play(ReplayDocument replay)
+    {
+        achievements.ReadOnly = true;
+        Replay = new ReplayNavigator(replay, generator, saves, events, new SnapshotCache(snapshotInterval), log);
+        Replay.Seek(Replay.LastStep);
+        PushLayer(replayScreen.Create(Replay));
+    }
 
     /// <summary>
     /// Everything that listens to the game, in one place, in the order it hears an event. The log first, so it
@@ -157,6 +177,11 @@ public sealed class GameApplication : Application, IGameScreens
         achievements.Subscribe(events);
         analyticsReporter.Subscribe(events);
         replays?.Subscribe(events);
-        events.Subscribe<GameEnded>(_ => Navigation.ShowResult());
+        // While a replay is watched, the end of its game shows no result screen: the replay screen stays.
+        events.Subscribe<GameEnded>(_ =>
+        {
+            if (Replay is null)
+                Navigation.ShowResult();
+        });
     }
 }

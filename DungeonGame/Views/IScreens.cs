@@ -4,6 +4,7 @@ using DungeonGame.Game;
 using DungeonGame.Messages;
 using DungeonGame.Quests;
 using DungeonGame.Views.State;
+using DungeonGame.Replays;
 
 namespace DungeonGame.Views;
 
@@ -36,6 +37,15 @@ public interface IScreens
     IView Difficulty(IReadOnlyList<Difficulty> difficulties, IReadOnlyList<KeyHint> keys, MessageSlot error);
 
     IView TextInput(string prompt, Func<SaveListing> saves, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error);
+
+    /// <summary>
+    /// A watched replay: the map of the game at the current step (<paramref name="session"/> is read on every render:
+    /// the game is another object after a restore), with the step and the replay's state under the keys.
+    /// </summary>
+    IView ReplayOverlay(Func<GameSession> session, Func<IReadOnlyList<QuestInfo>> quests, Func<ReplayPosition> position, IReadOnlyList<KeyHint> keys, MessageSlot error);
+
+    /// <summary>Typing the step of a watched replay to jump to.</summary>
+    IView StepPrompt(Func<ReplayPosition> position, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error);
 
     /// <param name="usages">How each developer command is typed.</param>
     IView DeveloperPrompt(GameSession session, IReadOnlyList<string> usages, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error);

@@ -4,6 +4,7 @@ using DungeonGame.Game;
 using DungeonGame.Messages;
 using DungeonGame.Quests;
 using DungeonGame.Views.State;
+using DungeonGame.Replays;
 
 namespace DungeonGame.Views;
 
@@ -36,6 +37,12 @@ public sealed class ConsoleScreens(ITextScreen screen) : IScreens
 
     public IView TextInput(string prompt, Func<SaveListing> saves, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
         new TextInputView(screen, prompt, saves, input, keys, error);
+
+    public IView ReplayOverlay(Func<GameSession> session, Func<IReadOnlyList<QuestInfo>> quests, Func<ReplayPosition> position, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
+        new CurrentView(() => new MapView(screen, session(), keys, () => ReplayText.Lines(position(), error)));
+
+    public IView StepPrompt(Func<ReplayPosition> position, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
+        new StepPromptView(screen, position, input, keys, error);
 
     public IView DeveloperPrompt(GameSession session, IReadOnlyList<string> usages, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
         new DeveloperPromptView(screen, session, usages, input, keys, error);

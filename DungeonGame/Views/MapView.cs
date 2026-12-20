@@ -3,8 +3,11 @@ using DungeonGame.Game;
 
 namespace DungeonGame.Views;
 
-/// <summary>The visible game screen: map, hidden objects, legend, status, messages, active items, key hints.</summary>
-public sealed class MapView(ITextScreen screen, GameSession session, IReadOnlyList<KeyHint> keys) : IView
+/// <summary>
+/// The visible game screen: map, hidden objects, legend, status, messages, active items, key hints, and the
+/// <paramref name="notes"/> under them, if any (a watched replay's step).
+/// </summary>
+public sealed class MapView(ITextScreen screen, GameSession session, IReadOnlyList<KeyHint> keys, Func<IReadOnlyList<string>>? notes = null) : IView
 {
     public void Render()
     {
@@ -49,5 +52,7 @@ public sealed class MapView(ITextScreen screen, GameSession session, IReadOnlyLi
             $"Scroll: {inventory.ActiveScroll?.FullName ?? "none"}  " +
             $"Bombs: {inventory.Bombs.Count}");
         screen.WriteLine(KeyHint.Line(keys));
+        foreach (var line in notes?.Invoke() ?? [])
+            screen.WriteLine(line);
     }
 }

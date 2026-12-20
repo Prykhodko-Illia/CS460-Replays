@@ -24,6 +24,12 @@ public sealed class AchievementTracker(PlayerProfile profile, IReadOnlyList<Achi
     /// <summary>The game being played; <c>null</c> before the first game.</summary>
     public GameSession? Session { get; private set; }
 
+    /// <summary>
+    /// While a replay is watched: nothing is unlocked in the profile (progress in the game is still counted, as it
+    /// is part of the game's state). Off once the replay is taken over.
+    /// </summary>
+    public bool ReadOnly { get; set; }
+
     public IReadOnlyList<AchievementStatus> Statuses() =>
         achievements.Select(a => new AchievementStatus(a.Name, a.Condition, profile.IsUnlocked(a.Name))).ToList();
 
@@ -41,7 +47,7 @@ public sealed class AchievementTracker(PlayerProfile profile, IReadOnlyList<Achi
     /// <summary>Unlocks <paramref name="achievement"/> in the profile, unless the game is a developer game.</summary>
     internal void Unlock(Achievement achievement)
     {
-        if (Session is null || Session.IsDeveloperGame || !profile.Unlock(achievement.Name))
+        if (Session is null || ReadOnly || Session.IsDeveloperGame || !profile.Unlock(achievement.Name))
             return;
         unannounced.Add(achievement);
     }

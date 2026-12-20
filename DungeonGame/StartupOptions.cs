@@ -6,7 +6,7 @@ namespace DungeonGame;
 /// The command line, read once in <c>Program</c>:
 /// <c>[--ui console|gui] [--log &lt;file&gt;] [--log-level debug|info|warning|error] [--no-analytics]
 /// [--analytics-file &lt;file&gt;] [--seed &lt;n&gt;] [--replay &lt;file or id&gt;] [--replay-store file|http]
-/// [--replay-url &lt;url&gt;] [--dev] [seed]</c>.
+/// [--replay-url &lt;url&gt;] [--snapshot-interval &lt;n&gt;] [--dev] [seed]</c>.
 /// </summary>
 public sealed record StartupOptions(
     string Ui = "console",
@@ -18,7 +18,8 @@ public sealed record StartupOptions(
     string? ReplayFile = null,
     bool Developer = false,
     string ReplayStore = "file",
-    string ReplayUrl = "http://localhost:5080")
+    string ReplayUrl = "http://localhost:5080",
+    int SnapshotInterval = 10)
 {
     public bool IsGui => Ui == "gui";
 
@@ -75,7 +76,15 @@ public sealed record StartupOptions(
                 case "--replay-url" when hasValue:
                     options = options with { ReplayUrl = args[++i] };
                     break;
-                case "--replay-store" or "--replay-url":
+                case "--snapshot-interval" when hasValue:
+                    if (!int.TryParse(args[++i], out var interval) || interval < 1)
+                    {
+                        error = $"--snapshot-interval is a whole number from 1, not '{args[i]}'.";
+                        return null;
+                    }
+                    options = options with { SnapshotInterval = interval };
+                    break;
+                case "--replay-store" or "--replay-url" or "--snapshot-interval":
                     error = $"{args[i]} needs a value.";
                     return null;
                 default:

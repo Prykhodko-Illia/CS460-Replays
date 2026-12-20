@@ -10,11 +10,12 @@ using DungeonGame.Views;
 
 // dotnet run --project DungeonGame [-- [--ui console|gui] [--log <file>] [--log-level debug|info|warning|error]
 //                                     [--no-analytics] [--analytics-file <file>] [--seed <n>] [--replay <file or id>]
-//                                     [--replay-store file|http] [--replay-url <url>] [--dev] [seed]]
+//                                     [--replay-store file|http] [--replay-url <url>] [--snapshot-interval <n>] [--dev] [seed]]
 // The console is the default. A seed (--seed 42, or just 42) makes the first map reproducible.
 // --dev adds the developer commands (T on the map).
 // --replay plays a recorded game back and checks that it reaches the recorded state: a file or an id with the file
-// store (replays/<id>.json), an id with the replay server.
+// store (replays/<id>.json), an id with the replay server. While it is watched, <- and -> step back and forward and
+// G jumps to a step; a snapshot is kept every --snapshot-interval commands (10 by default).
 // --replay-store chooses where games are recorded: file (default, replays/) or http (the replay server at
 // --replay-url, default http://localhost:5080). With http the game never waits for the server: what it records
 // waits in a queue on disk (replays/replay-queue.jsonl) and is sent in the background, also after a restart.
@@ -77,7 +78,7 @@ try
     {
         using var window = new RaylibWindow("Dungeon");
         using var sprites = new Sprites(Path.Combine(AppContext.BaseDirectory, "assets"));
-        var app = new GameApplication(window, new GuiScreens(sprites, new GuiTextScreen()), firstSeed, log, analytics, replayStore, replay is not null, options.Developer);
+        var app = new GameApplication(window, new GuiScreens(sprites, new GuiTextScreen()), firstSeed, log, analytics, replayStore, replay is not null, options.Developer, options.SnapshotInterval);
         if (replay is not null)
             app.Play(replay);
         else
@@ -87,7 +88,7 @@ try
     else
     {
         var console = new Window();
-        var app = new GameApplication(console, new ConsoleScreens(console), firstSeed, log, analytics, replayStore, replay is not null, options.Developer);
+        var app = new GameApplication(console, new ConsoleScreens(console), firstSeed, log, analytics, replayStore, replay is not null, options.Developer, options.SnapshotInterval);
         if (replay is not null)
             app.Play(replay);
         app.Run();

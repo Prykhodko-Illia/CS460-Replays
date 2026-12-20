@@ -5,6 +5,7 @@ using DungeonGame.Messages;
 using DungeonGame.Quests;
 using DungeonGame.Views;
 using DungeonGame.Views.State;
+using DungeonGame.Replays;
 
 namespace DungeonGame.Gui;
 
@@ -41,6 +42,12 @@ public sealed class GuiScreens(Sprites sprites, ITextScreen text) : IScreens
         new TextInputView(text, prompt, saves, input, keys, error);
 
     /// <summary>Drawn as console text in the window, like the save prompt.</summary>
+    public IView ReplayOverlay(Func<GameSession> session, Func<IReadOnlyList<QuestInfo>> quests, Func<ReplayPosition> position, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
+        new CurrentView(() => new GuiMapView(session(), quests, keys, sprites, () => ReplayText.Lines(position(), error)));
+
+    public IView StepPrompt(Func<ReplayPosition> position, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
+        new StepPromptView(text, position, input, keys, error);
+
     public IView DeveloperPrompt(GameSession session, IReadOnlyList<string> usages, TextInput input, IReadOnlyList<KeyHint> keys, MessageSlot error) =>
         new DeveloperPromptView(text, session, usages, input, keys, error);
 }

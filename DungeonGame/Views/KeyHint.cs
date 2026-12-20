@@ -8,6 +8,10 @@ public sealed record KeyHint(Key Key, string Description)
     public string KeyName => Key switch
     {
         Key.Escape => "Esc",
+        Key.ArrowLeft => "<-",
+        Key.ArrowRight => "->",
+        Key.ArrowUp => "Up",
+        Key.ArrowDown => "Down",
         >= Key.D0 and <= Key.D9 => ((int)(Key - Key.D0)).ToString(), // digits: "1", not "D1"
         _ => Key.ToString(),
     };

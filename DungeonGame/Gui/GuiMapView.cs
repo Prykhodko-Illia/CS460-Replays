@@ -15,7 +15,8 @@ namespace DungeonGame.Gui;
 /// with status, hidden objects and the keys of this screen; the latest messages and the game's quests under the
 /// map. Draws only; its keys are handled by the same controller as the console map.
 /// </summary>
-public sealed class GuiMapView(GameSession session, Func<IReadOnlyList<QuestInfo>> quests, IReadOnlyList<KeyHint> keys, Sprites sprites) : IView
+/// <param name="notes">Lines drawn under the keys, if any (a watched replay's step).</param>
+public sealed class GuiMapView(GameSession session, Func<IReadOnlyList<QuestInfo>> quests, IReadOnlyList<KeyHint> keys, Sprites sprites, Func<IReadOnlyList<string>>? notes = null) : IView
 {
     private const int Margin = 16;
     private const int PanelWidth = 300;
@@ -206,6 +207,13 @@ public sealed class GuiMapView(GameSession session, Func<IReadOnlyList<QuestInfo
         foreach (var key in keys)
         {
             Raylib.DrawText($"{key.KeyName,-6}{key.Description}", x, y, SmallFontSize, Color.LightGray);
+            y += SmallLineHeight;
+        }
+
+        y += LineHeight / 2;
+        foreach (var line in notes?.Invoke() ?? [])
+        {
+            Raylib.DrawText(GuiText.Ascii(line), x, y, SmallFontSize, Color.Gold);
             y += SmallLineHeight;
         }
     }
