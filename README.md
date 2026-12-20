@@ -6,6 +6,10 @@ the supplied generator (`DungeonMapStarter`), fight monsters and collect items. 
 
 **Checkpoint version:** git tag `checkpoint` (requirements 1 and 2).
 
+**Replay assignment** (this repository): it starts from an unchanged copy of Assignment 2 (`5c38e7a`). Replays
+are written and read through a replay store, on files or on a replay server (R1, R2): see [Replays](#replays).
+The diagram of the target structure: [docs/diagrams/](docs/diagrams/README.md).
+
 ## What works
 
 Requirements 1–10 (for 10 we chose **difficulty**).
@@ -48,10 +52,11 @@ Requirements 1–10 (for 10 we chose **difficulty**).
 - **7. Mods:** every DLL in `mods/` next to the game is loaded at start-up; its achievements and quests join
   the game's. `Dungeon.Mods` is an example mod (achievement *Bookworm*, quest *Marathon*). A mod that
   can't be loaded or a class that can't be created is reported in the log and skipped.
-- **8. Replays:** every game is recorded to `replays/<game id>.json` (seed, every gameplay command, the
-  state after the last one); the file is rewritten after every action, so a game that never ends is recorded
-  too, and a saved and loaded game goes on with the same recording. `--replay <file>` plays it back at once
-  and checks that the state is the same; `--seed <n>` starts the first game with a fixed seed.
+- **8. Replays:** every game is recorded (seed, every gameplay command, the state after the last one) in the
+  replay store: files in `replays/` by default, or the replay server. The commands are appended after every
+  action, so a game that never ends is recorded too; a saved and loaded game goes on in a new replay, from its
+  first command. `--replay` plays it back at once and checks that the state is the same; `--seed <n>` starts
+  the first game with a fixed seed.
 - **9. Developer mode** (`--dev`): **T** on the map opens a prompt for `spawn <enemy> <direction>`,
   `give <item>`, `heal`, `reveal`, `teleport <x> <y>` (the same in the window). They cost no AP and do not end
   the turn. A game where one is used is a developer game (`[developer game]` in the status): no achievement
@@ -78,7 +83,8 @@ Requirements 1–10 (for 10 we chose **difficulty**).
 Requires the .NET 10 SDK (Raylib-cs comes from NuGet; nothing else to install).
 
 ```sh
-dotnet build Assignment1.slnx                     # the game and the example mod (copied to the game's mods/)
+dotnet build Assignment1.slnx                     # the game, the example mod (copied to the game's mods/), the replay server, the tests
+dotnet test Assignment1.slnx                      # the tests
 dotnet run --project DungeonGame                  # console
 dotnet run --project DungeonGame -- --ui gui      # window
 ```
@@ -98,7 +104,9 @@ All options (any order):
 |---|---|
 | `--ui console\|gui` | The interface; console by default |
 | `--seed <n>` or `<n>` | The seed of the first new game |
-| `--replay <file>` | Play a recorded game back (see [Replays](#replays)) |
+| `--replay <file or id>` | Play a recorded game back (see [Replays](#replays)) |
+| `--replay-store file\|http` | Where games are recorded and replays read from: files in `replays/` (default) or the replay server |
+| `--replay-url <url>` | The replay server's address; `http://localhost:5080` by default |
 | `--dev` | Developer mode: developer commands on the map (T) |
 | `--log <file>` | Where the log goes. Default: `dungeon.log` in the console, the terminal in the window |
 | `--log-level debug\|info\|warning\|error` | What is logged; `info` by default |
@@ -110,17 +118,49 @@ The game keeps its files in the folder it runs from: `saves/`, `replays/`, `prof
 
 ### Replays
 
-Every game is written to `replays/<game id>.json` while it is played. To play one back:
+Every game is recorded while it is played, in one of two replay stores; an unknown store or address stops the
+start with a message.
+
+**Files** (the default): the commands of a game go to `replays/<replay id>.draft.json` after every action; when
+the game ends, the replay is written in the format of Assignment 2, `replays/<replay id>.json`, and the draft is
+removed. To play one back, give its file or its id:
 
 ```sh
 dotnet run --project DungeonGame -- --replay replays/victory.json
 dotnet run --project DungeonGame -- --ui gui --replay replays/defeat.json
+dotnet run --project DungeonGame -- --replay 6a4a7c86            # replays/6a4a7c86.json, or its draft
 ```
+
+**The replay server** (in memory: its replays last as long as it runs). Start it in one terminal, then play with
+`--replay-store http`; the log (`dungeon.log`) says `replay: game … is recorded as replay <id>`:
+
+```sh
+dotnet run --project ReplayServer.Presentation                                     # http://localhost:5080
+dotnet run --project DungeonGame -- --replay-store http
+dotnet run --project DungeonGame -- --replay-store http --replay <id>
+dotnet run --project DungeonGame -- --replay-store http --replay-url http://localhost:5081 # another address
+```
+
+Without the server, or when it does not answer within 3 seconds, the game goes on and logs a warning; the
+commands are sent again after the next action. If the server lost the replay (it was restarted), the game goes on
+in a new replay with all its commands.
+
+The server's routes (the bodies are JSON; a refusal has `{ code, message, expectedFromSeq, lastSeq, conflictSeq,
+conflict }`):
+
+| Route | Answer |
+|---|---|
+| `POST /replays` with `{ seed, difficulty, gameId }` | 201 `{ id }` |
+| `POST /replays/{id}/commands` with `{ fromSeq, commands: [{ seq, type, jsonPayload, hash }] }` | 200 `{ lastSeq, isDuplicate }`. The same commands again are not added twice |
+| `POST /replays/{id}/complete` with `{ finalSeq, finalStateJson, finalStateHash }` | 200 `{ finalSeq }`; the same again is a success |
+| `GET /replays/{id}` | 200 `{ id, metadata, commands, lastSeq, completion }` (`completion` is `null` while the game goes on) |
+| Errors | 404 unknown id; 409 `Conflict`: `Gap` (commands missing: `expectedFromSeq` says where to start) or `Mismatch` (another command under a stored number, or the final number does not match), also anything after complete; 400 `InvalidBatch`: no commands, `fromSeq` below 1, numbers that do not follow it, a hash that does not match, invalid JSON |
 
 The recorded commands are played at once; then the final screen is shown (the map, or the result of an
 ended game) with the message `Replay: N commands played, the same state as recorded.` (also in the log).
-If the state differs, the message names what differs. A replay uses a profile kept in memory and sends no
-analytics, and it records nothing. It needs the same mods as the recorded game (mods add quests to choose from).
+If the state differs, the message names what differs; a replay that was not finished is only played. A replay
+uses a profile kept in memory and sends no analytics, and it records nothing. It needs the same mods as the
+recorded game (mods add quests to choose from).
 
 ### Analytics
 
