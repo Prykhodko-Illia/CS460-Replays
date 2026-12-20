@@ -10,7 +10,16 @@ namespace DungeonGame.Replays;
 /// had after the last one (<paramref name="Final"/>, a save snapshot), so a playback can check that it reached
 /// the same state. The comparison is <see cref="ReplayCommands.Differences"/>.
 /// </summary>
-public sealed record ReplayFile(int Version, string GameId, int Seed, IReadOnlyList<GameCommand> Commands, GameSnapshot Final, string? Difficulty = null)
+/// <remarks>A fork (R5) also has <paramref name="ParentId"/> and <paramref name="ForkAt"/>; they are left out of the file otherwise.</remarks>
+public sealed record ReplayFile(
+    int Version,
+    string GameId,
+    int Seed,
+    IReadOnlyList<GameCommand> Commands,
+    GameSnapshot Final,
+    string? Difficulty = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ParentId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ForkAt = null)
 {
     public const int CurrentVersion = 1;
 

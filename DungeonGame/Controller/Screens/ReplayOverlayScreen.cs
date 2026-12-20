@@ -10,18 +10,21 @@ namespace DungeonGame.Controller.Screens;
 
 /// <summary>
 /// A watched replay: its own screen over the menu. Only its keys work: ← one step back, → one step forward, G the
-/// prompt for a step to jump to. Every other key is refused with a note on the screen.
+/// prompt for a step to jump to, R takes over the game at this step. Every other key is refused with a note on the
+/// screen.
 /// </summary>
 public sealed class ReplayOverlayScreen(IScreens views, NavigationHandler navigation, IActionObserver actions, Func<IReadOnlyList<QuestInfo>> quests)
 {
     private const int StepDigits = 6;
 
-    public ILayer Create(ReplayNavigator navigator)
+    /// <param name="takeOver">What R does once the navigator handed the game over (the composition root's).</param>
+    public ILayer Create(ReplayNavigator navigator, Action<TakeOverResult> takeOver)
     {
         var keys = new KeyBindings("Replay", actions)
             .Bind(Key.ArrowLeft, new ReplayStepAction(navigator, forward: false), "Step back")
             .Bind(Key.ArrowRight, new ReplayStepAction(navigator, forward: true), "Step forward")
-            .Bind(Key.G, new OpenLayerAction(navigation, StepPrompt(navigator)), "Go to step");
+            .Bind(Key.G, new OpenLayerAction(navigation, StepPrompt(navigator)), "Go to step")
+            .Bind(Key.R, new TakeOverAction(navigator, takeOver), "Take over");
         var error = new MessageSlot();
         return new ScreenLayer(new ReplayController(keys, error),
             views.ReplayOverlay(() => navigator.Session, quests, () => navigator.Position, keys.Hints, error));

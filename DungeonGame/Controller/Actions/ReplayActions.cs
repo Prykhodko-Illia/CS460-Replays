@@ -28,3 +28,19 @@ public sealed class SeekStepAction(NavigationHandler navigation, ReplayNavigator
         return ActionResult.Ok();
     }
 }
+
+/// <summary>
+/// R while a replay is watched: the player takes over the game at the current step. A game that is over is
+/// refused; otherwise <paramref name="takeOver"/> (the composition root) turns the game into an ordinary one.
+/// </summary>
+public sealed class TakeOverAction(ReplayNavigator navigator, Action<TakeOverResult> takeOver) : IAction
+{
+    public ActionResult Execute()
+    {
+        var result = navigator.TakeOver();
+        if (!result.Ok)
+            return ActionResult.Fail(new ReplayCannotBeTakenOver(result.ForkAt));
+        takeOver(result);
+        return ActionResult.Ok();
+    }
+}

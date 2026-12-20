@@ -60,6 +60,9 @@ public sealed class NavigationHandler(
     /// <summary>A new game with <paramref name="seed"/> at <paramref name="difficulty"/> (e.g. a replay's).</summary>
     public void NewGame(int seed, Difficulty difficulty) => StartSession(generator.CreateSession(seed, difficulty));
 
+    /// <summary>Makes <paramref name="session"/> the game in memory and shows it (e.g. a replay that was taken over).</summary>
+    public void Continue(GameSession session) => StartSession(session);
+
     /// <summary>Back to the game in memory, if it is still going on.</summary>
     public ActionResult Resume()
     {

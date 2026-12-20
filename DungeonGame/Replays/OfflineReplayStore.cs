@@ -192,9 +192,12 @@ public sealed class OfflineReplayStore : IReplayStore, IDisposable
         var local = new ReplayId(entry.LocalId);
         if (entry.Operation == ReplayOperation.Create)
         {
-            if (entry.Metadata is null)
+            if (entry.Metadata is not { } metadata)
                 return new ReplayError(ReplayErrorCode.InvalidBatch, "The queue entry has no metadata.");
-            var created = await inner.CreateAsync(entry.Metadata);
+            // A fork of a replay that was still local when it was taken over: its parent has the server's id by now.
+            if (metadata.ParentId is { } parent && IsLocal(new ReplayId(parent)) && await ids.FindServerIdAsync(new ReplayId(parent)) is { } parentOnServer)
+                metadata = metadata with { ParentId = parentOnServer.Value };
+            var created = await inner.CreateAsync(metadata);
             if (created is not { Ok: true, Value: { } server })
                 return created.Error ?? new ReplayError(ReplayErrorCode.Unavailable, "no answer");
             await ids.SetServerIdAsync(local, server);

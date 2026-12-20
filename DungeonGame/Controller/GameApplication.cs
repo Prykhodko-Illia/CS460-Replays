@@ -39,7 +39,8 @@ public sealed class GameApplication : Application, IGameScreens
     private readonly GameLogger gameLog;
     private readonly ScorecardKeeper scorecards = new();
     private readonly AnalyticsReporter analyticsReporter;
-    private readonly ReplayRecorder? replays;
+    private readonly ReplayRecorder replays;
+    private readonly bool replaying;
     private readonly Log log;
     private readonly GameEvents events;
     private readonly Generator generator;
@@ -108,8 +109,9 @@ public sealed class GameApplication : Application, IGameScreens
         gameLog = new GameLogger(log);
         analyticsReporter = new AnalyticsReporter(analytics);
 
-        // Every game is recorded in the replay store, unless this run plays one back.
-        replays = replaying ? null : new ReplayRecorder(replayStore, log);
+        // Every game is recorded in the replay store; a run that plays a replay back records only once it is taken over.
+        replays = new ReplayRecorder(replayStore, log);
+        this.replaying = replaying;
 
         // Controller: where the application goes.
         Navigation = new NavigationHandler(this, this, generator, saves, menuMessages, seed);
@@ -158,7 +160,22 @@ public sealed class GameApplication : Application, IGameScreens
         achievements.ReadOnly = true;
         Replay = new ReplayNavigator(replay, generator, saves, events, new SnapshotCache(snapshotInterval), log);
         Replay.Seek(Replay.LastStep);
-        PushLayer(replayScreen.Create(Replay));
+        PushLayer(replayScreen.Create(Replay, TakeOver));
+    }
+
+    /// <summary>
+    /// R on the replay screen (R5): the game at the step becomes an ordinary game. Achievements count again, the
+    /// recorder starts and records it as a fork of the replay, the replay screen closes and the map opens.
+    /// </summary>
+    private void TakeOver(TakeOverResult taken)
+    {
+        var session = taken.Session ?? throw new InvalidOperationException("Nothing was taken over.");
+        achievements.ReadOnly = false;
+        replays.Subscribe(events); // the last subscriber, as in Subscribe
+        replays.StartForkAsync(session, taken.ParentId, taken.ForkAt).GetAwaiter().GetResult();
+        Replay = null;
+        Navigation.Close();
+        Navigation.Continue(session);
     }
 
     /// <summary>
@@ -176,7 +193,8 @@ public sealed class GameApplication : Application, IGameScreens
         quests.Subscribe(events);
         achievements.Subscribe(events);
         analyticsReporter.Subscribe(events);
-        replays?.Subscribe(events);
+        if (!replaying)
+            replays.Subscribe(events);
         // While a replay is watched, the end of its game shows no result screen: the replay screen stays.
         events.Subscribe<GameEnded>(_ =>
         {

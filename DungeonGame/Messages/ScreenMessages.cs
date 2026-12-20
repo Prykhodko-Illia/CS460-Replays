@@ -55,6 +55,9 @@ public sealed record ReplayBroken(int Command, string Reason) : Message;
 /// <summary>A replay that was not finished was played back: it has no final state to compare.</summary>
 public sealed record ReplayUnfinished(int Commands) : Message;
 
+/// <summary>The game at step <paramref name="Step"/> of a watched replay is over: it cannot be taken over.</summary>
+public sealed record ReplayCannotBeTakenOver(int Step) : Message;
+
 /// <summary>A key other than the replay's while a replay is watched.</summary>
 public sealed record ReplayKeysOnly : Message;
 

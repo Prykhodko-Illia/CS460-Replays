@@ -9,7 +9,8 @@ namespace DungeonGame.Replays;
 /// Replays as files in <paramref name="directory"/>. While a replay is recorded, its batches are appended to a
 /// draft, <c>&lt;id&gt;.draft.json</c>; <see cref="CompleteAsync"/> writes the existing replay format
 /// (<see cref="ReplayFile"/>, <c>&lt;id&gt;.json</c>) and removes the draft. <see cref="GetAsync"/> takes an id or
-/// a path to either file; a draft reads as a replay that is not finished. The numbering rules are the server's:
+/// a path to either file; a draft reads as a replay that is not finished. Either way the replay's id is the file's
+/// name without its extension, never the path (so a fork's parent id is stable). The numbering rules are the server's:
 /// a repeat is not added again, a gap or another command under a stored number is refused.
 /// </summary>
 public sealed class FileReplayStore(string directory) : IReplayStore
@@ -75,7 +76,8 @@ public sealed class FileReplayStore(string directory) : IReplayStore
 
                 var commands = draft.Commands.Select(ReplayCommands.ToGame).ToList(); // InvalidDataException: refused
                 var final = ReplayCommands.FinalState(completion);
-                new ReplayFile(ReplayFile.CurrentVersion, draft.Metadata.GameId, draft.Metadata.Seed, commands, final, draft.Metadata.Difficulty)
+                new ReplayFile(ReplayFile.CurrentVersion, draft.Metadata.GameId, draft.Metadata.Seed, commands, final, draft.Metadata.Difficulty,
+                        draft.Metadata.ParentId, draft.Metadata.ForkAt)
                     .Write(FinalPath(id));
                 File.Delete(DraftPath(id));
                 return new CompleteResult(true, last, null);
@@ -91,9 +93,10 @@ public sealed class FileReplayStore(string directory) : IReplayStore
                 var path = new[] { id.Value, FinalPath(id), DraftPath(id) }.FirstOrDefault(File.Exists);
                 if (path is null)
                     return new StoreResult<ReplayDocument>(false, null, NotFound(id));
+                var stable = StableId(path);
                 var document = path.EndsWith(DraftExtension, StringComparison.OrdinalIgnoreCase)
-                    ? FromDraft(id, ReadDraftAt(path))
-                    : FromFile(id, ReplayFile.Read(path));
+                    ? FromDraft(stable, ReadDraftAt(path))
+                    : FromFile(stable, ReplayFile.Read(path));
                 return new StoreResult<ReplayDocument>(true, document, null);
             }, error => new StoreResult<ReplayDocument>(false, null, error)));
     }
@@ -157,8 +160,18 @@ public sealed class FileReplayStore(string directory) : IReplayStore
     private static ReplayDocument FromFile(ReplayId id, ReplayFile file)
     {
         var commands = file.Commands.Select((command, i) => ReplayCommands.ToReplay(i + 1, command)).ToList();
-        var metadata = new ReplayMetadata(file.Seed, Game.Difficulty.FromName(file.Difficulty).Name, file.GameId);
+        var metadata = new ReplayMetadata(file.Seed, Game.Difficulty.FromName(file.Difficulty).Name, file.GameId, file.ParentId, file.ForkAt);
         return new ReplayDocument(id, metadata, commands, commands.Count, ReplayCommands.Completion(commands.Count, file.Final));
+    }
+
+    /// <summary>The replay's id from its file: the name without <c>.draft.json</c> or <c>.json</c>.</summary>
+    private static ReplayId StableId(string path)
+    {
+        var name = Path.GetFileName(path);
+        foreach (var extension in new[] { DraftExtension, FinalExtension })
+            if (name.Length > extension.Length && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                return new ReplayId(name[..^extension.Length]);
+        return new ReplayId(name);
     }
 
     private Draft? ReadDraft(ReplayId id) => File.Exists(DraftPath(id)) ? ReadDraftAt(DraftPath(id)) : null;

@@ -75,7 +75,8 @@ public static class MessageText
         ReplayDiffered m => $"Replay: {m.Commands} commands played, but it differs in {string.Join(", ", m.Fields)}.",
         ReplayBroken m => $"Replay stopped at command {m.Command}: {m.Reason}",
         ReplayUnfinished m => $"Replay: {m.Commands} commands played; it was not finished, so there is no final state to compare.",
-        ReplayKeysOnly => "While a replay is watched only <-, -> and G work.",
+        ReplayKeysOnly => "While a replay is watched only <-, ->, G and R work.",
+        ReplayCannotBeTakenOver m => $"The game at step {m.Step} is over: it cannot be taken over.",
         ReplayStepOutOfRange m => $"There is no step {m.Step}: this replay has steps 0 to {m.LastStep}.",
         NotAStepNumber m => $"'{m.Text}' is not a step number.",
 
