@@ -7,7 +7,8 @@ the supplied generator (`DungeonMapStarter`), fight monsters and collect items. 
 **Checkpoint version:** git tag `checkpoint` (requirements 1 and 2).
 
 **Replay assignment** (this repository): it starts from an unchanged copy of Assignment 2 (`5c38e7a`). Replays
-are written and read through a replay store, on files or on a replay server (R1, R2): see [Replays](#replays).
+are written and read through a replay store, on files or on a replay server (R1, R2), also without the server
+(R3); a watched replay can be stepped through (R4) and taken over (R5): see [Replays](#replays).
 The diagram of the target structure: [docs/diagrams/](docs/diagrams/README.md).
 
 ## What works
@@ -107,6 +108,7 @@ All options (any order):
 | `--replay <file or id>` | Play a recorded game back (see [Replays](#replays)) |
 | `--replay-store file\|http` | Where games are recorded and replays read from: files in `replays/` (default) or the replay server |
 | `--replay-url <url>` | The replay server's address; `http://localhost:5080` by default |
+| `--snapshot-interval <n>` | While a replay is watched, a snapshot is kept every *n* commands; 10 by default |
 | `--dev` | Developer mode: developer commands on the map (T) |
 | `--log <file>` | Where the log goes. Default: `dungeon.log` in the console, the terminal in the window |
 | `--log-level debug\|info\|warning\|error` | What is logged; `info` by default |
@@ -159,17 +161,40 @@ conflict }`):
 
 | Route | Answer |
 |---|---|
-| `POST /replays` with `{ seed, difficulty, gameId }` | 201 `{ id }` |
+| `POST /replays` with `{ seed, difficulty, gameId }`, a fork also `parentId` and `forkAt` | 201 `{ id }` |
 | `POST /replays/{id}/commands` with `{ fromSeq, commands: [{ seq, type, jsonPayload, hash }] }` | 200 `{ lastSeq, isDuplicate }`. The same commands again are not added twice |
 | `POST /replays/{id}/complete` with `{ finalSeq, finalStateJson, finalStateHash }` | 200 `{ finalSeq }`; the same again is a success |
 | `GET /replays/{id}` | 200 `{ id, metadata, commands, lastSeq, completion }` (`completion` is `null` while the game goes on) |
+| `GET /replays/{id}/forks` | 200 `[{ id, forkAt, lastSeq, completed }]`: the replays taken over from this one (R5) |
 | Errors | 404 unknown id; 409 `Conflict`: `Gap` (commands missing: `expectedFromSeq` says where to start) or `Mismatch` (another command under a stored number, or the final number does not match), also anything after complete; 400 `InvalidBatch`: no commands, `fromSeq` below 1, numbers that do not follow it, a hash that does not match, invalid JSON |
 
-The recorded commands are played at once; then the final screen is shown (the map, or the result of an
-ended game) with the message `Replay: N commands played, the same state as recorded.` (also in the log).
-If the state differs, the message names what differs; a replay that was not finished is only played. A replay
-uses a profile kept in memory and sends no analytics, and it records nothing. It needs the same mods as the
+**Watching a replay (R4).** `--replay` plays the recorded commands at once and opens the replay screen at the last
+step: the map of the game at that step, with `Replay <id>: step k of n` and the result under the keys,
+`Replay: N commands played, the same state as recorded.` (also in the log). If the state differs, the result names
+what differs; a replay that was not finished is only played. On this screen, in the console and in the window:
+
+| Key | Action |
+|---|---|
+| ← | One step back (nothing at step 0) |
+| → | One step forward (nothing at the last step) |
+| G | Go to step *k*: type the number, Enter (Esc cancels). A step that is not in the replay is refused on the prompt |
+| R | Take over the game at this step (R5) |
+
+Every other key is refused with a note. A snapshot of the game is kept every `--snapshot-interval` commands (10 by
+default) while the replay is played through; a jump starts from the nearest one before it, or plays on from the
+current step. If a command of the replay cannot be played, the steps after it cannot be reached. While a replay is
+watched, achievements are read-only (nothing is unlocked) and no analytics are sent; it needs the same mods as the
 recorded game (mods add quests to choose from).
+
+```sh
+dotnet run --project DungeonGame -- --replay replays/victory.json --snapshot-interval 5
+```
+
+**Taking over (R5).** R on the replay screen gives the game at the current step to the player: the map opens and the
+game goes on as an ordinary one (achievements count again). It is recorded as a new replay, a fork, with
+`parentId` (the replay's id: the file name for files, the server's id for HTTP) and `forkAt` (the step), and a copy
+of the commands up to that step, so it plays without its parent; the parent does not change. A game that is over at
+that step cannot be taken over. With the server, `GET /replays/{id}/forks` lists the forks of a replay.
 
 ### Analytics
 
