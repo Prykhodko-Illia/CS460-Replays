@@ -5,7 +5,8 @@ namespace DungeonGame;
 /// <summary>
 /// The command line, read once in <c>Program</c>:
 /// <c>[--ui console|gui] [--log &lt;file&gt;] [--log-level debug|info|warning|error] [--no-analytics]
-/// [--analytics-file &lt;file&gt;] [--seed &lt;n&gt;] [--replay &lt;file&gt;] [--dev] [seed]</c>.
+/// [--analytics-file &lt;file&gt;] [--seed &lt;n&gt;] [--replay &lt;file or id&gt;] [--replay-store file|http]
+/// [--replay-url &lt;url&gt;] [--dev] [seed]</c>.
 /// </summary>
 public sealed record StartupOptions(
     string Ui = "console",
@@ -15,9 +16,14 @@ public sealed record StartupOptions(
     bool NoAnalytics = false,
     string? AnalyticsFile = null,
     string? ReplayFile = null,
-    bool Developer = false)
+    bool Developer = false,
+    string ReplayStore = "file",
+    string ReplayUrl = "http://localhost:5080")
 {
     public bool IsGui => Ui == "gui";
+
+    /// <summary>Replays go to the replay server (<see cref="ReplayUrl"/>) rather than to files.</summary>
+    public bool IsHttpReplayStore => ReplayStore == "http";
 
     /// <returns>The options, or <c>null</c> with <paramref name="error"/> saying what is wrong.</returns>
     public static StartupOptions? Parse(IReadOnlyList<string> args, out string? error)
@@ -63,6 +69,15 @@ public sealed record StartupOptions(
                 case "--replay" when hasValue:
                     options = options with { ReplayFile = args[++i] };
                     break;
+                case "--replay-store" when hasValue:
+                    options = options with { ReplayStore = args[++i] };
+                    break;
+                case "--replay-url" when hasValue:
+                    options = options with { ReplayUrl = args[++i] };
+                    break;
+                case "--replay-store" or "--replay-url":
+                    error = $"{args[i]} needs a value.";
+                    return null;
                 default:
                     if (int.TryParse(args[i], out var seed))
                         options = options with { Seed = seed };
@@ -72,6 +87,16 @@ public sealed record StartupOptions(
         if (options.Ui is not ("console" or "gui"))
         {
             error = $"Unknown interface '{options.Ui}'. Use --ui console or --ui gui.";
+            return null;
+        }
+        if (options.ReplayStore is not ("file" or "http"))
+        {
+            error = $"Unknown replay store '{options.ReplayStore}'. Use --replay-store file or --replay-store http.";
+            return null;
+        }
+        if (!Uri.TryCreate(options.ReplayUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+        {
+            error = $"'{options.ReplayUrl}' is not an http or https address for --replay-url.";
             return null;
         }
         return options;
