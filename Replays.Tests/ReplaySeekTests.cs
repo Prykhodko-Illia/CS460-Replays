@@ -21,11 +21,11 @@ public sealed class ReplaySeekTests
 
     private static async Task<ReplayDocument> Read(string name) => (await Submitted.GetAsync(new ReplayId(name))).Value!;
 
-    private static GameApplication Game(IReplayStore store, int snapshotInterval)
+    private static GameApplication Game(IReplayStore store, int snapshotInterval, bool replaying = true)
     {
         var window = new Window(TextReader.Null, TextWriter.Null);
         return new GameApplication(window, new ConsoleScreens(window), 1, new Log(new NoLog(), LogLevel.Error),
-            new GameAnalytics(null, "", "console"), store, replaying: true, snapshotInterval: snapshotInterval);
+            new GameAnalytics(null, "", "console"), store, replaying: replaying, snapshotInterval: snapshotInterval);
     }
 
     private static ReplayNavigator Watch(ReplayDocument replay, int snapshotInterval, IReplayStore? store = null)
@@ -212,6 +212,40 @@ public sealed class ReplaySeekTests
             Assert.True(differences.Count == 0, $"step {k} differs in {string.Join(", ", differences)}");
         }
         Assert.Equal(1 + 6 + 5, navigator.Snapshots); // and 7, 14, 21, 28, 35 of its own
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_game_played_to_its_end_is_written_as_version_2_with_the_recorders_snapshots()
+    {
+        var replay = await Read("defeat");
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var store = new FileReplayStore(folder);
+
+        // Played as a player would: a new game, the recorder listening, a snapshot every 10 commands.
+        var game = Game(store, 10, replaying: false);
+        game.Navigation.NewGame(replay.Metadata.Seed, DungeonGame.Game.Difficulty.FromName(replay.Metadata.Difficulty));
+        foreach (var command in replay.Commands)
+            game.Navigation.Session!.Execute(ReplayCommands.ToGame(command));
+        Assert.True(game.Navigation.Session!.State.IsOver);
+
+        var path = Assert.Single(Directory.GetFiles(folder, "*.json"));
+        Assert.DoesNotContain(".draft", path);
+        var file = ReplayFile.Read(path);
+        Assert.Equal((2, null), (file.Version, file.ParentId));
+        Assert.Contains("\"version\": 2", File.ReadAllText(path));
+        Assert.Equal([10, 20, 30], file.Snapshots!.Select(snapshot => snapshot.Step));
+
+        var document = (await store.GetAsync(new ReplayId(path))).Value!;
+        var navigator = Watch(document, snapshotInterval: 7);
+        // Step 0, the file's three, and the navigator's own at 35: opening it went from the file's 30 to 36.
+        Assert.Equal(1 + 3 + 1, navigator.Snapshots);
+        foreach (var k in EveryStepInThreeOrders(replay.Commands.Count))
+        {
+            Assert.True(navigator.Seek(k).Ok, $"step {k}");
+            var differences = ReplayCommands.Differences(PlayedFromStart(replay, k), GameSerializer.Capture(navigator.Session));
+            Assert.True(differences.Count == 0, $"step {k} differs in {string.Join(", ", differences)}");
+        }
         Directory.Delete(folder, recursive: true);
     }
 

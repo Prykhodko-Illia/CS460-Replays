@@ -59,7 +59,10 @@ public sealed class GameApplication : Application, IGameScreens
     /// recorded, so watching a recording unlocks nothing and leaves the replay store as it is.
     /// </param>
     /// <param name="developer">Developer mode (<c>--dev</c>): T on the map opens the developer prompt.</param>
-    /// <param name="snapshotInterval">Every how many commands a watched replay keeps a snapshot (<c>--snapshot-interval</c>).</param>
+    /// <param name="snapshotInterval">
+    /// Every how many commands a snapshot is taken (<c>--snapshot-interval</c>): by the recorder for the replay file,
+    /// and by a watched replay where its file has none.
+    /// </param>
     public GameApplication(IPlatform platform, IScreens views, int seed, Log log, GameAnalytics analytics, IReplayStore replayStore, bool replaying = false, bool developer = false, int snapshotInterval = 10) : base(platform)
     {
         ArgumentNullException.ThrowIfNull(views);
@@ -110,7 +113,7 @@ public sealed class GameApplication : Application, IGameScreens
         analyticsReporter = new AnalyticsReporter(analytics);
 
         // Every game is recorded in the replay store; a run that plays a replay back records only once it is taken over.
-        replays = new ReplayRecorder(replayStore, log);
+        replays = new ReplayRecorder(replayStore, log, snapshotInterval);
         this.replaying = replaying;
 
         // Controller: where the application goes.

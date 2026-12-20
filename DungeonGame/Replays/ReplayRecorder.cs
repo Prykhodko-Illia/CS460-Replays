@@ -10,7 +10,8 @@ namespace DungeonGame.Replays;
 /// Records every game through an <see cref="IReplayStore"/>. Like the log, it is a listener: it follows the game
 /// being played (<see cref="GameCreated"/>, <see cref="GameRestored"/>) and, after every player action
 /// (<see cref="ActionFinished"/>), appends the commands the store does not have yet as one batch, so a game is
-/// recorded even if it never ends. Once the game is over it completes the replay with the final state. The Model
+/// recorded even if it never ends. Every N commands it takes a snapshot of the game (R6); once the game is over it
+/// completes the replay with the final state and those snapshots. The Model
 /// does not know it exists; it reads the game's <see cref="GameSession.Recording"/>. It is subscribed last, so the
 /// final state already holds what other listeners did after the action (quest rewards).
 /// A loaded save goes on in a new replay, from its first command. A replay taken over at step k
@@ -20,7 +21,8 @@ namespace DungeonGame.Replays;
 /// game is recorded in a new replay. Any other failure is a warning in the log, the commands stay unsent until the
 /// next action, and the game goes on.
 /// </summary>
-public sealed class ReplayRecorder(IReplayStore store, Log log)
+/// <param name="snapshotInterval">Every how many commands a snapshot is taken (<c>--snapshot-interval</c>).</param>
+public sealed class ReplayRecorder(IReplayStore store, Log log, int snapshotInterval = 10)
 {
     /// <summary>How many times one action may send again after the store answered how to go on.</summary>
     private const int Attempts = 3;
@@ -30,6 +32,7 @@ public sealed class ReplayRecorder(IReplayStore store, Log log)
     private int stored; // the number of the last command the store confirmed
     private bool completed;
     private (ReplayId Parent, int At)? fork;
+    private readonly SortedDictionary<int, ReplaySnapshot> snapshots = new(); // the steps this game was played through
 
     private enum Outcome { Sent, Again, Later }
 
@@ -39,7 +42,11 @@ public sealed class ReplayRecorder(IReplayStore store, Log log)
         events.Subscribe<GameCreated>(e => Follow(e.Session));
         events.Subscribe<GameRestored>(e => Follow(e.Session));
         // The game waits for the store's answer: the store reports every failure in it and never throws.
-        events.Subscribe<ActionFinished>(_ => RecordAsync().GetAwaiter().GetResult());
+        events.Subscribe<ActionFinished>(_ =>
+        {
+            TakeSnapshot();
+            RecordAsync().GetAwaiter().GetResult();
+        });
     }
 
     /// <summary>
@@ -64,8 +71,22 @@ public sealed class ReplayRecorder(IReplayStore store, Log log)
         stored = 0;
         completed = false;
         fork = null;
+        snapshots.Clear();
         if (!game.Recording.FromStart)
             log.Info($"replay: game {game.Id} is not recorded (its save is older than replays)");
+    }
+
+    /// <summary>
+    /// After an action that brought the game to a step that is a multiple of N: the game's state at that step. Steps
+    /// this game was not played through (before a load, or the copied commands of a fork) have none.
+    /// </summary>
+    private void TakeSnapshot()
+    {
+        if (session is not { Recording.FromStart: true } game || completed)
+            return;
+        var step = game.Recording.Commands.Count;
+        if (step > 0 && step % snapshotInterval == 0 && !snapshots.ContainsKey(step))
+            snapshots[step] = ReplayCommands.Snapshot(step, GameSerializer.Capture(game));
     }
 
     private async Task RecordAsync()
@@ -126,12 +147,12 @@ public sealed class ReplayRecorder(IReplayStore store, Log log)
 
     private async Task CompleteAsync(GameSession game)
     {
-        var completion = ReplayCommands.Completion(stored, GameSerializer.Capture(game));
+        var completion = ReplayCommands.Completion(stored, GameSerializer.Capture(game), snapshots.Values.Where(snapshot => snapshot.Step <= stored).ToList());
         var result = await store.CompleteAsync(replay!, completion);
         if (result.Ok)
         {
             completed = true;
-            log.Info($"replay: {replay} completed ({result.FinalSeq} commands)");
+            log.Info($"replay: {replay} completed ({result.FinalSeq} commands, {completion.Snapshots!.Count} snapshots)");
         }
         else
             log.Warning($"replay: {replay} not completed: {result.Error?.Message}");

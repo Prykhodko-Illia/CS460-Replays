@@ -47,25 +47,36 @@ public static class ReplayCommands
         }
     }
 
-    /// <summary>A replay that ends after command <paramref name="finalSeq"/> in state <paramref name="final"/>.</summary>
-    public static ReplayCompletion Completion(int finalSeq, GameSnapshot final)
+    /// <summary>
+    /// A replay that ends after command <paramref name="finalSeq"/> in state <paramref name="final"/>, with the
+    /// <paramref name="snapshots"/> taken while it was played, if any.
+    /// </summary>
+    public static ReplayCompletion Completion(int finalSeq, GameSnapshot final, IReadOnlyList<ReplaySnapshot>? snapshots = null)
     {
         ArgumentNullException.ThrowIfNull(final);
         var state = final with { Commands = null }; // the commands are kept next to it, once
-        return new ReplayCompletion(finalSeq, JsonSerializer.Serialize(state, GameSerializer.JsonOptions), FinalHash(state));
+        return new ReplayCompletion(finalSeq, JsonSerializer.Serialize(state, GameSerializer.JsonOptions), FinalHash(state), snapshots);
     }
 
+    /// <summary>The state of <paramref name="state"/> after <paramref name="step"/> commands, as a replay keeps it (no commands).</summary>
+    public static ReplaySnapshot Snapshot(int step, GameSnapshot state) =>
+        new(step, JsonSerializer.Serialize(state with { Commands = null }, GameSerializer.JsonOptions));
+
     /// <exception cref="InvalidDataException">The JSON is not a state of this game.</exception>
-    public static GameSnapshot FinalState(ReplayCompletion completion)
+    public static GameSnapshot FinalState(ReplayCompletion completion) => State(completion.FinalStateJson);
+
+    /// <summary>A state of this game from its JSON (a final state or a snapshot).</summary>
+    /// <exception cref="InvalidDataException">The JSON is not a state of this game.</exception>
+    public static GameSnapshot State(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<GameSnapshot>(completion.FinalStateJson, GameSerializer.JsonOptions)
-                   ?? throw new InvalidDataException("The final state is empty.");
+            return JsonSerializer.Deserialize<GameSnapshot>(json, GameSerializer.JsonOptions)
+                   ?? throw new InvalidDataException("The state is empty.");
         }
         catch (JsonException e)
         {
-            throw new InvalidDataException($"The final state is damaged: {e.Message}", e);
+            throw new InvalidDataException($"The state is damaged: {e.Message}", e);
         }
     }
 

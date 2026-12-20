@@ -52,7 +52,9 @@ public sealed class HttpReplayStore(HttpClient http) : IReplayStore
 
     public async Task<CompleteResult> CompleteAsync(ReplayId id, ReplayCompletion completion)
     {
-        var (body, error) = await Send<Completed>(HttpMethod.Post, $"replays/{Segment(id)}/complete", completion).ConfigureAwait(false);
+        // HTTP does not change with R6: the snapshots are not sent.
+        var withoutSnapshots = new { completion.FinalSeq, completion.FinalStateJson, completion.FinalStateHash };
+        var (body, error) = await Send<Completed>(HttpMethod.Post, $"replays/{Segment(id)}/complete", withoutSnapshots).ConfigureAwait(false);
         if (body is not null)
             return new CompleteResult(true, body.FinalSeq, null);
         error ??= Unreadable("POST /replays/{id}/complete");

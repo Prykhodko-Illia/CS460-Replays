@@ -7,8 +7,8 @@ namespace DungeonGame.Replays;
 
 /// <summary>
 /// Replays as files in <paramref name="directory"/>. While a replay is recorded, its batches are appended to a
-/// draft, <c>&lt;id&gt;.draft.json</c>; <see cref="CompleteAsync"/> writes the existing replay format
-/// (<see cref="ReplayFile"/>, <c>&lt;id&gt;.json</c>) and removes the draft. <see cref="GetAsync"/> takes an id or
+/// draft, <c>&lt;id&gt;.draft.json</c>; <see cref="CompleteAsync"/> writes the replay format, version 2
+/// (<see cref="ReplayFile"/>, <c>&lt;id&gt;.json</c>), with the completion's snapshots, and removes the draft. <see cref="GetAsync"/> takes an id or
 /// a path to either file; a draft reads as a replay that is not finished. Either way the replay's id is the file's
 /// name without its extension, never the path (so a fork's parent id is stable). The numbering rules are the server's:
 /// a repeat is not added again, a gap or another command under a stored number is refused.
@@ -76,8 +76,12 @@ public sealed class FileReplayStore(string directory) : IReplayStore
 
                 var commands = draft.Commands.Select(ReplayCommands.ToGame).ToList(); // InvalidDataException: refused
                 var final = ReplayCommands.FinalState(completion);
+                var snapshots = (completion.Snapshots ?? [])
+                    .Where(snapshot => snapshot.Step > 0 && snapshot.Step <= last)
+                    .Select(snapshot => new ReplayFileSnapshot(snapshot.Step, ReplayCommands.State(snapshot.StateJson)))
+                    .ToList();
                 new ReplayFile(ReplayFile.CurrentVersion, draft.Metadata.GameId, draft.Metadata.Seed, commands, final, draft.Metadata.Difficulty,
-                        draft.Metadata.ParentId, draft.Metadata.ForkAt, Snapshots: [])
+                        draft.Metadata.ParentId, draft.Metadata.ForkAt, snapshots)
                     .Write(FinalPath(id));
                 File.Delete(DraftPath(id));
                 return new CompleteResult(true, last, null);

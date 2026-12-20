@@ -17,6 +17,9 @@ public abstract class StoreTests : IDisposable
 {
     protected abstract IReplayStore Store { get; }
 
+    /// <summary>Whether the store keeps the recorder's snapshots (the file does; HTTP does not send them).</summary>
+    protected abstract bool KeepsSnapshots { get; }
+
     public abstract void Dispose();
 
     private static ReplayMetadata Metadata => new(42, "Normal", "g1");
@@ -104,6 +107,7 @@ public abstract class StoreTests : IDisposable
         Assert.Equal(recorded.Commands.Count, document.Completion!.FinalSeq);
         Assert.Equal(recorded.Commands, document.Commands.Select(ReplayCommands.ToGame));
         Assert.Empty(ReplayCommands.Differences(ReplayCommands.FinalState(document.Completion), GameSerializer.Capture(session)));
+        Assert.Equal(KeepsSnapshots ? [10, 20, 30] : [], (document.Snapshots ?? []).Select(snapshot => snapshot.Step));
     }
 
     private sealed class NoLog : ILogTarget
@@ -140,6 +144,8 @@ public sealed class FileStoreTests : StoreTests
 
     protected override IReplayStore Store { get; }
 
+    protected override bool KeepsSnapshots => true;
+
     public override void Dispose()
     {
         if (Directory.Exists(directory))
@@ -159,6 +165,8 @@ public sealed class HttpStoreTests : StoreTests
     }
 
     protected override IReplayStore Store { get; }
+
+    protected override bool KeepsSnapshots => false;
 
     public override void Dispose()
     {
