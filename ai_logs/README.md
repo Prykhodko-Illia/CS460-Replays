@@ -29,10 +29,12 @@ The whole session, exported from the transcript the app keeps, one JSON object p
 - `{"from": "Claude", "kind": "reply", "text"}`: every reply of Claude's, word for word.
 - `{"from": "Claude", "kind": "tool_call", "tool", "input"}`: every command Claude ran and every file it wrote or
   changed (the shell commands with their scripts in full, the task list and next-step boxes the app showed).
+- `{"from": "tool", "kind": "tool_output", "for", "output", "error"?}`: what each command printed, as Claude saw it;
+  `for` is the `seq` of its call (added at Illia's request).
 
-Left out on purpose: the model's reasoning (Illia asked for it to be left out), the output of the tools, and the
-app's system context, which holds Illia's e-mail address. The home folder is written as `~`. Times are UTC
-(Kyiv is UTC+2).
+Left out on purpose: the model's reasoning (Illia asked for it to be left out) and the app's system context, which
+holds Illia's e-mail address. The home folder is written as `~`, also inside commands and their output. Times are
+UTC (Kyiv is UTC+2).
 
 The export ends where it was made; [tools/export_session.py](tools/export_session.py) makes it again from the
 app's transcript at the end of the session:
